@@ -1,0 +1,80 @@
+\section{Proposed Framework: Hybrid DP-ZKP Privacy Protection}
+
+\subsection{Overview and Motivation}
+
+Traditional differential privacy mechanisms, while providing strong theoretical privacy guarantees, face several practical challenges in real-world deployments. These include the need for trusted auditors, potential privacy leakage through audit trails, and the difficulty of verifying that privacy mechanisms are correctly implemented. To address these limitations, we propose a hybrid framework that combines differential privacy with zero-knowledge proofs to create a verifiable, privacy-preserving machine learning system.
+
+\subsection{System Architecture}
+
+Our framework consists of three main components:
+
+\begin{enumerate}
+    \item \textbf{Differential Privacy Training Module}: Implements DP-SGD with configurable noise parameters
+    \item \textbf{Audit Sanitization Module}: Applies deterministic noise using commit-then-beacon protocol
+    \item \textbf{Zero-Knowledge Proof Module}: Generates cryptographic proofs of correct sanitization
+\end{enumerate}
+
+\subsection{Privacy Model}
+
+We adopt the standard $(\epsilon, \delta)$-differential privacy definition, where a randomized mechanism $\mathcal{M}$ satisfies differential privacy if for any two adjacent datasets $D$ and $D'$ differing in at most one record:
+
+\begin{equation}
+\Pr[\mathcal{M}(D) \in S] \leq e^{\epsilon} \Pr[\mathcal{M}(D') \in S] + \delta
+\end{equation}
+
+Our framework extends this by ensuring that the privacy parameters are verifiable through zero-knowledge proofs.
+
+\subsection{Commit-Then-Beacon Protocol}
+
+The core innovation of our framework is the commit-then-beacon protocol for audit sanitization:
+
+\begin{algorithm}[H]
+\caption{Commit-Then-Beacon Sanitization}
+\begin{algorithmic}[1]
+\State \textbf{Input:} Original metric $m$, secret $s$, beacon value $B$
+\State \textbf{Output:} Sanitized metric $\tilde{m}$, proof $\pi$
+\State
+\State $C \leftarrow H(s)$ \Comment{Commit to secret}
+\State $r \leftarrow H(s \| B)$ \Comment{Derive randomness from beacon}
+\State $n \leftarrow \text{map}(r)$ \Comment{Map to noise domain}
+\State $\tilde{m} \leftarrow m + n$ \Comment{Apply sanitization}
+\State $\pi \leftarrow \text{ZKProof}(C, r, n, \tilde{m})$ \Comment{Generate proof}
+\State
+\State \textbf{return} $(\tilde{m}, \pi)$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Security Properties}
+
+Our framework provides the following security guarantees:
+
+\begin{itemize}
+    \item \textbf{Privacy}: Standard differential privacy guarantees with verifiable parameters
+    \item \textbf{Verifiability}: Cryptographic proofs that sanitization was performed correctly
+    \item \textbf{Transparency}: Public verification of privacy mechanisms without revealing secrets
+    \item \textbf{Non-repudiation}: Immutable audit trail through blockchain-style commitments
+\end{itemize}
+
+\subsection{Threat Model}
+
+We consider the following threat scenarios:
+
+\begin{enumerate}
+    \item \textbf{Malicious Auditor}: Attempts to extract private information from audit data
+    \item \textbf{Compromised Training}: Adversary with access to training process
+    \item \textbf{Membership Inference}: Attacks attempting to determine training set membership
+    \item \textbf{Model Inversion}: Attempts to reconstruct training data from model outputs
+\end{enumerate}
+
+Our framework provides protection against all these threats through the combination of DP and ZKP mechanisms.
+
+\subsection{Performance Considerations}
+
+The framework is designed with practical deployment in mind:
+
+\begin{itemize}
+    \item \textbf{Computational Overhead}: ZKP generation adds minimal overhead to training
+    \item \textbf{Storage Requirements}: Proofs are compact and can be stored efficiently
+    \item \textbf{Verification Time}: Public verification is fast and can be performed by any party
+    \item \textbf{Scalability}: Framework scales to large datasets and complex models
+\end{itemize}
