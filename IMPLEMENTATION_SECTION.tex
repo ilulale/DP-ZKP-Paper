@@ -1,0 +1,159 @@
+\section{Implementation and Experimental Setup}
+
+\subsection{Library Choices and Justifications}
+
+Our implementation leverages established, industry-standard libraries to ensure credibility, reproducibility, and performance. We prioritize libraries from major organizations (Meta, Google, IBM) and well-maintained community projects to ensure long-term support and validation.
+
+\subsubsection{Differential Privacy Implementation}
+
+We implement DP-SGD using \textbf{Opacus}~\cite{opacus2021}, Meta's high-performance library for training PyTorch models with differential privacy. Opacus provides:
+\begin{itemize}
+    \item Comprehensive privacy accounting with RDP (Renyi Differential Privacy) analysis
+    \item Optimized performance with minimal computational overhead
+    \item User-friendly API with automatic gradient clipping and noise addition
+    \item Extensive documentation and community support
+\end{itemize}
+
+As a fallback mechanism, we implement manual DP-SGD with gradient clipping and noise addition to ensure compatibility when Opacus is unavailable. This demonstrates our understanding of DP-SGD fundamentals while providing a robust baseline.
+
+\subsubsection{Zero-Knowledge Proof Implementation}
+
+For ZKP functionality, we integrate multiple established libraries:
+\begin{itemize}
+    \item \textbf{zkpy}: Python wrapper for Circom/SnarkJS, enabling ZKP circuit compilation and verification
+    \item \textbf{pyzero}: Enables ZKP generation for Python scripts, built on RISC Zero and RustPython
+    \item \textbf{ZnaKes}: Provides ZK-friendly cryptographic primitives for efficient circuit development
+\end{itemize}
+
+Our implementation automatically selects the best available library, with graceful fallback to manual cryptographic operations when needed.
+
+\subsubsection{Privacy Attack Evaluation}
+
+We implement membership inference attacks using \textbf{Privacy Meter}~\cite{privacy_meter2021}, a comprehensive privacy evaluation framework that provides:
+\begin{itemize}
+    \item Multiple attack types and evaluation metrics
+    \item Standardized evaluation procedures compatible with various ML frameworks
+    \item Comprehensive privacy risk assessment tools
+\end{itemize}
+
+As a fallback, we implement custom attack evaluation using \textbf{scikit-learn}~\cite{scikit_learn2011}, ensuring robust baseline functionality.
+
+\subsubsection{Evaluation and Visualization}
+
+For evaluation and visualization, we use:
+\begin{itemize}
+    \item \textbf{plotly}~\cite{plotly2024}: Interactive visualizations for web and publication
+    \item \textbf{matplotlib}~\cite{matplotlib2007} and \textbf{seaborn}~\cite{seaborn2021}: Publication-quality static plots
+    \item \textbf{scipy}~\cite{scipy2020}: Comprehensive statistical analysis and hypothesis testing
+\end{itemize}
+
+\subsection{Experimental Setup}
+
+\subsubsection{Dataset and Preprocessing}
+
+We evaluate our approach on the Purchase-100 dataset~\cite{purchase1002015}, a standard benchmark for membership inference attacks. The dataset contains 197,324 examples with 600 features and 100 classes. We use a stratified split with 25,000 training examples, following the experimental setup in prior work~\cite{shokri2017}.
+
+\subsubsection{Model Architecture}
+
+We implement a multi-layer perceptron (MLP) with the following architecture:
+\begin{itemize}
+    \item Input layer: 600 features
+    \item Hidden layers: 512 → 256 → 128 neurons with ReLU activation
+    \item Output layer: 100 classes (logits)
+\end{itemize}
+
+The model is implemented using \textbf{PyTorch}~\cite{pytorch2019} for its excellent DP integration with Opacus and dynamic computation graphs.
+
+\subsubsection{Differential Privacy Training}
+
+We implement DP-SGD using Opacus with the following parameters:
+\begin{itemize}
+    \item Noise multipliers: σ ∈ \{0.5, 1.0, 2.0\}
+    \item Gradient clipping: C = 1.0
+    \item Privacy parameter: δ = 10⁻⁵
+    \item Batch size: 256
+    \item Learning rate: 0.01 with momentum 0.9
+    \item Training epochs: 30
+\end{itemize}
+
+Privacy accounting is performed using RDP analysis provided by Opacus, ensuring accurate epsilon estimation.
+
+\subsubsection{Membership Inference Attacks}
+
+We implement shadow model attacks following Shokri et al.~\cite{shokri2017}:
+\begin{itemize}
+    \item 4 shadow models trained on disjoint data
+    \item Attack model: Logistic regression on derived features
+    \item Features: entropy, top-3 probabilities, confidence gap
+    \item Evaluation: ROC AUC and attack advantage (TPR - FPR)
+\end{itemize}
+
+\subsubsection{Audit Sanitization Protocol}
+
+Our commit-then-beacon protocol works as follows:
+\begin{enumerate}
+    \item Provider generates secret seed s and commits to C = H(s)
+    \item Commitment C is published publicly (e.g., GitHub Gist)
+    \item Public beacon B is obtained from NIST Randomness Beacon
+    \item Deterministic noise n = map(H(s||B)) is computed
+    \item Sanitized metric m̃ = m + n is released
+\end{enumerate}
+
+The protocol is implemented using established cryptographic libraries to ensure security and verifiability.
+
+\subsection{Reproducibility and Validation}
+
+\subsubsection{Environment Setup}
+
+Our implementation includes:
+\begin{itemize}
+    \item Comprehensive requirements specification with version pinning
+    \item Docker container for consistent environment
+    \item Fixed random seeds for reproducible results
+    \item Complete artifact preservation for verification
+\end{itemize}
+
+\subsubsection{Library Validation}
+
+We validate our library choices by:
+\begin{itemize}
+    \item Comparing results between library and custom implementations
+    \item Testing fallback mechanisms for all critical components
+    \item Documenting library availability and compatibility
+    \item Providing comprehensive error handling and logging
+\end{itemize}
+
+\subsubsection{Performance Optimization}
+
+Our implementation prioritizes:
+\begin{itemize}
+    \item Automatic library detection and selection
+    \item Graceful fallback mechanisms for reliability
+    \item Optimized performance with minimal overhead
+    \item Comprehensive error handling and recovery
+\end{itemize}
+
+\subsection{Computational Resources}
+
+All experiments are conducted on standard hardware:
+\begin{itemize}
+    \item CPU: Multi-core processor with sufficient RAM
+    \item GPU: Optional CUDA support for accelerated training
+    \item Storage: Sufficient space for model artifacts and results
+    \item Network: Internet access for library installation and beacon retrieval
+\end{itemize}
+
+The implementation is designed to be resource-efficient and accessible to researchers with standard computing resources.
+
+\subsection{Code Availability}
+
+Our complete implementation, including all library integrations, fallback mechanisms, and experimental scripts, is available as supplementary material. The codebase includes:
+\begin{itemize}
+    \item Comprehensive documentation and setup instructions
+    \item Automated installation scripts for all dependencies
+    \item Complete experimental pipeline with error handling
+    \item Validation scripts and comparison tools
+\end{itemize}
+
+This ensures full reproducibility and enables the research community to build upon our work.
+
