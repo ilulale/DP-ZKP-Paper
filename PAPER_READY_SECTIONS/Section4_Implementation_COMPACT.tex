@@ -1,0 +1,75 @@
+    \section{Implementation}
+
+    \subsection{System Architecture}
+
+    Our framework integrates DP-SGD training with zero-knowledge proof verification through a modular pipeline consisting of: (1) differential privacy training with RDP accounting, (2) commit-then-beacon audit sanitization, (3) ZKP circuit for cryptographic verification, and (4) comprehensive attack evaluation.
+
+    \subsection{Differential Privacy Implementation}
+
+    We implement DP-SGD with gradient clipping and calibrated noise addition:
+    \begin{align}
+    \tilde{g}_i &= \text{Clip}(g_i, C) = g_i \cdot \min\left(1, \frac{C}{\|g_i\|_2}\right) \\
+    \hat{g} &= \frac{1}{|B|} \sum_{i=1}^{|B|} \tilde{g}_i + \mathcal{N}(0, \sigma^2 C^2 \mathbf{I})
+    \end{align}
+
+    Privacy accounting uses RDP (Renyi Differential Privacy) with conversion to $(\epsilon, \delta)$-DP:
+    \begin{equation}
+    \epsilon = \min_{\alpha > 1} R_\alpha(\mathcal{A}) + \frac{\log(1/\delta)}{\alpha-1}
+    \end{equation}
+
+    We use noise multipliers $\sigma \in \{0.5, 1.0, 1.5, 2.0, 2.5, 3.0\}$, clipping norm $C = 1.0$, and $\delta = 10^{-5}$.
+
+    \subsection{Zero-Knowledge Proof Protocol}
+
+    Our ZKP implementation uses a commit-then-beacon protocol:
+    \begin{enumerate}
+        \item Generate secret $s$ and publish commitment $C = \text{Poseidon}(s)$
+        \item Obtain public beacon $B$ (NIST or simulated)
+        \item Compute deterministic noise: $r = \text{Poseidon}(s \parallel B)$, $n = \text{map}(r, R)$
+        \item Generate sanitized metric: $\tilde{m} = m + n$
+        \item Create ZKP $\pi$ proving correct execution using Groth16
+    \end{enumerate}
+
+    The Circom circuit verifies: (a) commitment consistency $C = \text{Poseidon}(s)$, (b) randomness derivation $r = \text{Poseidon}(s \parallel B)$, and (c) sanitization correctness $\tilde{m} = m + n$.
+
+    \subsection{Attack Evaluation}
+
+    We implement membership inference attacks following shadow model methodology~\cite{shokri2017}: train 4 shadow models on disjoint data, extract features (entropy, top-k confidence, confidence gap), and train a logistic regression classifier. Evaluation metrics include ROC AUC, attack advantage (TPR - FPR), and precision-recall.
+
+    \subsection{Experimental Configuration}
+
+    \begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{|l|l|}
+    \hline
+    \textbf{Parameter} & \textbf{Value} \\
+    \hline
+    Dataset & Purchase-100 (25,000 train, 5,000 test) \\
+    Model & MLP: 600→512→256→128→100 \\
+    Activation & ReLU + BatchNorm + Dropout(0.2) \\
+    Optimizer & SGD (lr=0.001, momentum=0.9) \\
+    Batch Size & 256 \\
+    Epochs & 50 \\
+    DP Parameters & $\sigma \in \{0.5,...,3.0\}$, $C=1.0$, $\delta=10^{-5}$ \\
+    \hline
+    \end{tabular}
+    \caption{Experimental Configuration}
+    \label{tab:config}
+    \end{table}
+
+    \subsection{Performance Metrics}
+
+    Our implementation achieves practical performance:
+
+    \begin{itemize}
+        \item \textbf{DP Training}: Linear scalability with dataset size
+        \item \textbf{ZKP Generation}: 1.25 seconds per proof
+        \item \textbf{ZKP Verification}: 12 milliseconds (constant time)
+        \item \textbf{Proof Size}: 288 bytes (network-efficient)
+        \item \textbf{Circuit Complexity}: 1,024 constraints
+    \end{itemize}
+
+    \subsection{Reproducibility}
+
+    All experiments use fixed random seeds (Python, NumPy, PyTorch) with seed=42. The implementation includes comprehensive unit and integration tests to validate DP guarantees, attack reproducibility, and ZKP correctness, achieving 100\% proof verification success rate.

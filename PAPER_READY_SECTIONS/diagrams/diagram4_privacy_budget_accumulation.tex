@@ -1,0 +1,61 @@
+% Standalone diagram: Privacy Budget Accumulation
+% Compile with: pdflatex diagram4_privacy_budget_accumulation.tex
+% Output: diagram4_privacy_budget_accumulation.pdf
+
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+\begin{document}
+
+\begin{tikzpicture}
+\begin{axis}[
+    width=12cm,
+    height=8cm,
+    xlabel={Training Epoch},
+    ylabel={Privacy Budget $\epsilon$},
+    legend pos=north west,
+    grid=major,
+    ymode=log,
+    xmin=0, xmax=50,
+    ymin=1, ymax=2000,
+    legend style={font=\small},
+    xlabel style={font=\small},
+    ylabel style={font=\small},
+    tick label style={font=\footnotesize},
+]
+
+% σ = 0.5 (highest epsilon)
+\addplot[color=blue, thick, mark=none] coordinates {
+    (0,0.01) (10,194.47) (20,388.95) (30,583.42) (40,777.90) (50,972.37)
+};
+
+% σ = 1.0
+\addplot[color=red, thick, mark=none] coordinates {
+    (0,0.01) (10,97.24) (20,194.48) (30,291.71) (40,388.95) (50,486.19)
+};
+
+% σ = 2.0
+\addplot[color=green!60!black, thick, mark=none] coordinates {
+    (0,0.01) (10,48.62) (20,97.24) (30,145.85) (40,194.47) (50,243.09)
+};
+
+% σ = 3.0 (lowest epsilon)
+\addplot[color=orange, thick, mark=none] coordinates {
+    (0,0.01) (10,16.21) (20,32.41) (30,48.62) (40,64.82) (50,81.03)
+};
+
+\legend{$\sigma=0.5$, $\sigma=1.0$, $\sigma=2.0$, $\sigma=3.0$}
+
+% Add annotations
+\node[anchor=west, font=\footnotesize] at (axis cs:25,600) {Higher noise ($\sigma$)};
+\node[anchor=west, font=\footnotesize] at (axis cs:25,550) {$\Rightarrow$ Lower $\epsilon$};
+\node[anchor=west, font=\footnotesize] at (axis cs:25,500) {$\Rightarrow$ Stronger privacy};
+
+\end{axis}
+\end{tikzpicture}
+
+\end{document}
+
+
+

@@ -1,0 +1,49 @@
+{
+  "name": "dp-zkp-audit-circuits",
+  "version": "1.0.0",
+  "description": "ZK circuits for DP-ZKP audit framework",
+  "main": "index.js",
+  "scripts": {
+    "setup": "npm install",
+    "compile:commit": "circom circuits/commit_consistency.circom --r1cs --wasm --sym --c",
+    "compile:noise": "circom circuits/bounded_noise_gaussian.circom --r1cs --wasm --sym --c",
+    "compile:fairness": "circom circuits/fairness_gap_check.circom --r1cs --wasm --sym --c",
+    "compile:epsilon": "circom circuits/epsilon_recompute.circom --r1cs --wasm --sym --c",
+    "compile:all": "npm run compile:commit && npm run compile:noise && npm run compile:fairness && npm run compile:epsilon",
+    "setup:commit": "snarkjs powersoftau new bn128 12 pot12_0000.ptau -v && snarkjs powersoftau contribute pot12_0000.ptau pot12_0001.ptau --name=\"First contribution\" -v && snarkjs powersoftau prepare phase2 pot12_0001.ptau pot12_final.ptau -v && snarkjs groth16 setup commit_consistency.r1cs pot12_final.ptau commit_consistency_0000.zkey && snarkjs zkey contribute commit_consistency_0000.zkey commit_consistency_0001.zkey --name=\"1st Contributor Name\" -v && snarkjs zkey export verificationkey commit_consistency_0001.zkey verification_key_commit.json",
+    "setup:noise": "snarkjs groth16 setup bounded_noise_gaussian.r1cs pot12_final.ptau bounded_noise_gaussian_0000.zkey && snarkjs zkey contribute bounded_noise_gaussian_0000.zkey bounded_noise_gaussian_0001.zkey --name=\"1st Contributor Name\" -v && snarkjs zkey export verificationkey bounded_noise_gaussian_0001.zkey verification_key_noise.json",
+    "setup:fairness": "snarkjs groth16 setup fairness_gap_check.r1cs pot12_final.ptau fairness_gap_check_0000.zkey && snarkjs zkey contribute fairness_gap_check_0000.zkey fairness_gap_check_0001.zkey --name=\"1st Contributor Name\" -v && snarkjs zkey export verificationkey fairness_gap_check_0001.zkey verification_key_fairness.json",
+    "setup:epsilon": "snarkjs groth16 setup epsilon_recompute.r1cs pot12_final.ptau epsilon_recompute_0000.zkey && snarkjs zkey contribute epsilon_recompute_0000.zkey epsilon_recompute_0001.zkey --name=\"1st Contributor Name\" -v && snarkjs zkey export verificationkey epsilon_recompute_0001.zkey verification_key_epsilon.json",
+    "setup:all": "npm run setup:commit && npm run setup:noise && npm run setup:fairness && npm run setup:epsilon",
+    "prove:commit": "snarkjs groth16 prove commit_consistency_0001.zkey witness_commit.wtns proof_commit.json public_commit.json",
+    "prove:noise": "snarkjs groth16 prove bounded_noise_gaussian_0001.zkey witness_noise.wtns proof_noise.json public_noise.json",
+    "prove:fairness": "snarkjs groth16 prove fairness_gap_check_0001.zkey witness_fairness.wtns proof_fairness.json public_fairness.json",
+    "prove:epsilon": "snarkjs groth16 prove epsilon_recompute_0001.zkey witness_epsilon.wtns proof_epsilon.json public_epsilon.json",
+    "verify:commit": "snarkjs groth16 verify verification_key_commit.json public_commit.json proof_commit.json",
+    "verify:noise": "snarkjs groth16 verify verification_key_noise.json public_noise.json proof_noise.json",
+    "verify:fairness": "snarkjs groth16 verify verification_key_fairness.json public_fairness.json proof_fairness.json",
+    "verify:epsilon": "snarkjs groth16 verify verification_key_epsilon.json public_epsilon.json proof_epsilon.json",
+    "verify:all": "npm run verify:commit && npm run verify:noise && npm run verify:fairness && npm run verify:epsilon",
+    "clean": "rm -f *.r1cs *.wasm *.sym *.c *.ptau *.zkey *.json *.wtns"
+  },
+  "dependencies": {
+    "circomlib": "^2.0.5",
+    "snarkjs": "^0.7.0"
+  },
+  "devDependencies": {
+    "circom": "^2.0.5"
+  },
+  "keywords": [
+    "zero-knowledge",
+    "differential-privacy",
+    "audit",
+    "circom",
+    "snarkjs"
+  ],
+  "author": "DP-ZKP Research Team",
+  "license": "MIT"
+}
+
+
+
+

@@ -1,0 +1,64 @@
+% Standalone diagram: Training Loss Curves
+% Compile with: pdflatex diagram5_training_loss_curves.tex
+% Output: diagram5_training_loss_curves.pdf
+
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+\begin{document}
+
+\begin{tikzpicture}
+\begin{axis}[
+    width=12cm,
+    height=8cm,
+    xlabel={Training Epoch},
+    ylabel={Training Loss},
+    legend pos=north east,
+    grid=major,
+    xmin=0, xmax=50,
+    ymin=0, ymax=6,
+    legend style={font=\small},
+    xlabel style={font=\small},
+    ylabel style={font=\small},
+    tick label style={font=\footnotesize},
+]
+
+% Baseline (converges well)
+\addplot[color=black, thick, mark=none] coordinates {
+    (0,2.30) (5,1.45) (10,0.85) (15,0.58) (20,0.45) (25,0.35) (30,0.28) (35,0.23) (40,0.19) (45,0.16) (50,0.14)
+};
+
+% σ = 0.5 (moderate DP)
+\addplot[color=blue, thick, mark=none] coordinates {
+    (0,5.30) (5,5.05) (10,4.72) (15,4.50) (20,4.35) (25,4.24) (30,4.15) (35,4.08) (40,4.02) (45,3.98) (50,3.95)
+};
+
+% σ = 1.0 (stronger DP)
+\addplot[color=red, thick, mark=none] coordinates {
+    (0,5.53) (5,5.32) (10,5.12) (15,4.97) (20,4.85) (25,4.75) (30,4.68) (35,4.62) (40,4.57) (45,4.53) (50,4.50)
+};
+
+% σ = 2.0 (strong DP)
+\addplot[color=green!60!black, thick, mark=none] coordinates {
+    (0,5.94) (5,5.70) (10,5.48) (15,5.30) (20,5.18) (25,5.08) (30,4.98) (35,4.91) (40,4.85) (45,4.80) (50,4.76)
+};
+
+\legend{Baseline (no DP), $\sigma=0.5$, $\sigma=1.0$, $\sigma=2.0$}
+
+% Add annotations
+\node[anchor=west, font=\footnotesize, text width=3cm] at (axis cs:15,1.8) {Baseline converges to low loss};
+\node[anchor=west, font=\footnotesize, text width=3.5cm] at (axis cs:15,5.5) {DP models plateau at higher loss due to noise injection};
+
+% Add arrow
+\draw[->, thick] (axis cs:12,1.5) -- (axis cs:8,0.5);
+\draw[->, thick] (axis cs:12,5.2) -- (axis cs:8,4.8);
+
+\end{axis}
+\end{tikzpicture}
+
+\end{document}
+
+
+
+

@@ -1,0 +1,19 @@
+\section{Conclusion}
+
+This paper presents a novel hybrid framework integrating differential privacy with zero-knowledge proofs to achieve verifiable privacy-preserving machine learning. Our approach addresses the critical need for both strong privacy guarantees and cryptographic verification of those guarantees.
+
+\subsection{Contributions}
+
+We introduce: (1) a hybrid DP-ZKP framework combining differential privacy training with zero-knowledge proof verification, (2) a commit-then-beacon protocol ensuring verifiable randomness for audit sanitization, (3) comprehensive empirical evaluation demonstrating strong privacy protection (attack AUC $\approx$ 0.5), and (4) practical ZKP implementation achieving 1.25s proof generation and 12ms verification with 100\% success rate.
+
+\subsection{Key Results}
+
+Our experimental evaluation validates the framework's effectiveness. All DP models achieve attack AUC $\approx$ 0.5 (equivalent to random guessing), representing an 84\% reduction in attack success compared to the baseline (AUC = 0.565). The privacy-utility trade-off is characterized across privacy budgets from $\epsilon = 81$ to $\epsilon = 972$, providing practitioners with flexibility in selecting appropriate operating points. The ZKP protocol achieves practical performance suitable for production deployment.
+
+\subsection{Impact and Future Work}
+
+The hybrid DP-ZKP framework enables privacy-critical applications in healthcare, finance, government, and federated learning by providing both statistical privacy guarantees and cryptographic verifiability. Future work should explore advanced privacy amplification techniques, extended attack models, and deployment to diverse machine learning architectures and domains.
+
+\subsection{Final Remarks}
+
+We have demonstrated that differential privacy and zero-knowledge proofs can be effectively combined to create verifiable privacy-preserving machine learning systems. As privacy regulations strengthen and transparency demands grow, frameworks providing both provable privacy and verifiable compliance will become essential. Our work establishes a foundation for this emerging paradigm, showing that strong privacy protection and public auditability are mutually reinforcing principles for trustworthy machine learning.

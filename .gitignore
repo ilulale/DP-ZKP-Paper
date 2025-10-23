@@ -5,178 +5,110 @@ __pycache__/
 *.so
 .Python
 build/
-develop-eggs/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-pip-wheel-metadata/
-share/python-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
 
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-
-# Translations
-*.mo
-*.pot
-
-# Django stuff:
-*.log
-local_settings.py
-db.sqlite3
-db.sqlite3-journal
-
-# Flask stuff:
-instance/
-.webassets-cache
-
-# Scrapy stuff:
-.scrapy
-
-# Sphinx documentation
-docs/_build/
-
-# PyBuilder
-target/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IPython
-profile_default/
-ipython_config.py
-
-# pyenv
-.python-version
-
-# pipenv
-Pipfile.lock
-
-# PEP 582
-__pypackages__/
-
-# Celery stuff
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath parsed files
-*.sage.py
-
-# Environments
-.env
-.venv
+# Virtual Environments (DO NOT COMMIT)
+hdzaf/
 env/
 venv/
 ENV/
-env.bak/
-venv.bak/
 
-# Spyder project settings
-.spyderproject
-.spyproject
+# Jupyter
+.ipynb_checkpoints
+*.ipynb
 
-# Rope project settings
-.ropeproject
-
-# mkdocs documentation
-/site
-
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# Pyre type checker
-.pyre/
-
-# System files
-.DS_Store
-Thumbs.db
-*.tmp
-*.temp
-
-# IDE files
+# IDEs
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# Virtual environment
-hdzaf/
-
-# Large data files
-purchase_splits/
-*.npy
-*.npz
+# OS
+.DS_Store
+Thumbs.db
+*.lnk
 
 # Logs
 *.log
 experiment.log
 
-# Model artifacts (large files)
-*.pth
+# Large data/model files
+*.npy
+*.npz
 *.pt
+*.pth
 *.pkl
 *.joblib
 *.h5
 *.hdf5
 
-# Data files (if large)
-*.npz
-*.npy
-*.csv
-*.json
-!requirements.txt
-!package.json
-!artifacts/package.json
-
-# Temporary files
-*.tmp
-*.temp
-*.bak
-
-# OS generated files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# Windows
-*.lnk
-
-# Project specific
+# External libraries (DO NOT COMMIT)
 ml_privacy_meter/
-implementation.ipynb
+
+# Data directories
+purchase_splits/
+artifacts/
+!artifacts/figure*.png
+!artifacts/.gitkeep
+
+# Intermediate/redundant Python scripts
+advanced_dp_libraries.py
+advanced_privacy_optimization.py
+advanced_training.py
+analyze_new_results.py
+analyze_optimization_results.py
+clean_fixed_training.py
+compare_implementations.py
+compare_optimizations.py
+comprehensive_bias_mitigation.py
+comprehensive_evaluation.py
+comprehensive_results_analyzer.py
+dp_attack_evaluation.py
+fixed_dp_training.py
+improved_dp_training.py
+optimized_dp_training.py
+optimized_training_for_best_results.py
+parameter_optimization.py
+parameter_optimization_simple.py
+privacy_utility_optimizer.py
+quick_best_results.py
+quick_performance_test.py
+run_complete_pipeline.py
+run_comprehensive_optimization.py
+run_optimized_training.py
+run_privacy_optimization.py
+simple_dp_test.py
+simple_fixed_training.py
+simple_optimized_dp.py
+simple_results_analysis.py
+step1_fix_architecture.py
+test_advanced_libraries.py
+top_tier_improvement_plan.py
+
+# Redundant documentation
+*_SUMMARY.md
+*_GUIDE.md
+*_UPDATES_SUMMARY.md
+OPTIMIZATION_SUMMARY.md
+LIBRARY_OPTIMIZATION_SUMMARY.md
+LIBRARY_DOCUMENTATION.md
+IMPROVEMENT_GUIDE.md
+IMPLEMENTATION_GUIDE.md
+conference_improvement_summary.txt
+system_architecture_diagram.md
+GRAPHS_SUMMARY.md
+
+# Old/redundant LaTeX sections
+IMPLEMENTATION_SECTION.tex
+IMPLEMENTATION_DETAILED.tex
+CONCISE_IMPLEMENTATION_SECTION.tex
+PROTOTYPE_IMPLEMENTATION_SECTION.tex
+FRAMEWORK_SECTION.tex
+RESULTS_SECTION.tex
+RESULTS_SECTION_BRIEF.tex
+RESULTS_SECTION_CONCISE.tex
+RESULTS_SECTION_FINAL.tex
+
+# Keep only PAPER_READY_SECTIONS/

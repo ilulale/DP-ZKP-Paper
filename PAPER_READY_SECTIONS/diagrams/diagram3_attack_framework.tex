@@ -1,0 +1,70 @@
+% Standalone diagram: Attack Evaluation Framework
+% Compile with: pdflatex diagram3_attack_framework.tex
+% Output: diagram3_attack_framework.pdf
+
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes,arrows}
+
+\begin{document}
+
+\begin{tikzpicture}[
+    box/.style={rectangle, draw, fill=blue!10, text width=2.8cm, align=center, minimum height=0.8cm, font=\small},
+    model/.style={rectangle, draw, fill=orange!20, text width=2cm, align=center, minimum height=0.7cm, font=\footnotesize},
+    arrow/.style={->, thick}
+]
+
+% Target Models (Top)
+\node[box] (target_title) at (0,6) {\textbf{Target Models}};
+\node[model] (baseline) at (-3,5) {Baseline};
+\node[model] (dp1) at (-1,5) {DP $\sigma=0.5$};
+\node[model] (dp2) at (1,5) {DP $\sigma=1.0$};
+\node[model] (dp3) at (3,5) {DP $\sigma=2.0$};
+
+% Shadow Training (Middle Left)
+\node[box] (shadow_title) at (-4,3.5) {\textbf{Shadow Models}};
+\node[model] (s1) at (-5.5,2.5) {Shadow 1\\50\% IN/OUT};
+\node[model] (s2) at (-4,2.5) {Shadow 2\\50\% IN/OUT};
+\node[model] (s3) at (-2.5,2.5) {Shadow 3\\50\% IN/OUT};
+\node[model] (s4) at (-1,2.5) {Shadow 4\\50\% IN/OUT};
+
+% Feature Extraction (Middle)
+\node[box] (features) at (2,3) {\textbf{Feature Extraction}\\Entropy, Top-K,\\Conf Gap, Loss};
+
+% Attack Model Training (Middle Right)
+\node[box] (attack_train) at (6,3) {\textbf{Attack Model}\\Logistic Regression\\Train on Shadows};
+
+% Attack Evaluation (Bottom Right)
+\node[box] (attack_eval) at (6,1) {\textbf{Evaluate on}\\Target Models};
+
+% Metrics (Bottom)
+\node[box] (roc) at (1,0) {ROC\\AUC};
+\node[box] (advantage) at (3.5,0) {Advantage\\TPR - FPR};
+\node[box] (pr) at (6,0) {Precision\\Recall};
+
+% Arrows - Targets to Features
+\draw[arrow] (baseline) -- (features);
+\draw[arrow] (dp1) -- (features);
+\draw[arrow] (dp2) -- (features);
+\draw[arrow] (dp3) -- (features);
+
+% Arrows - Shadows to Features
+\draw[arrow] (s1) -- (features);
+\draw[arrow] (s2) -- (features);
+\draw[arrow] (s3) -- (features);
+\draw[arrow] (s4) -- (features);
+
+% Arrows - Features to Attack
+\draw[arrow] (features) -- (attack_train);
+\draw[arrow] (attack_train) -- (attack_eval);
+
+% Arrows - Evaluation to Metrics
+\draw[arrow] (attack_eval) -- (roc);
+\draw[arrow] (attack_eval) -- (advantage);
+\draw[arrow] (attack_eval) -- (pr);
+
+\end{tikzpicture}
+
+\end{document}
+
+

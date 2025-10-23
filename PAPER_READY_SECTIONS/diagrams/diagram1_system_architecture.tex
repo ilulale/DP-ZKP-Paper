@@ -1,0 +1,85 @@
+% Standalone diagram: System Architecture
+% Compile with: pdflatex diagram1_system_architecture.tex
+% Output: diagram1_system_architecture.pdf
+
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes,arrows}
+
+\begin{document}
+
+\begin{tikzpicture}[
+    box/.style={rectangle, draw, fill=blue!10, text width=3cm, align=center, minimum height=1cm, font=\small},
+    component/.style={rectangle, draw, fill=green!10, text width=2.5cm, align=center, minimum height=0.8cm, font=\footnotesize},
+    arrow/.style={->, thick}
+]
+
+% Configuration Layer
+\node[box] (config) at (0,8) {\textbf{Configuration Layer}};
+\node[component] (seeds) at (-3,7) {Seed Management};
+\node[component] (hyperparams) at (0,7) {Hyperparameters};
+\node[component] (paths) at (3,7) {Path Config};
+
+% Data Layer
+\node[box] (data) at (0,5.5) {\textbf{Data Layer}};
+\node[component] (dataset) at (-3,4.5) {Purchase-100\\Dataset};
+\node[component] (preprocess) at (0,4.5) {Preprocessing\\StandardScaler};
+\node[component] (loader) at (3,4.5) {DataLoader\\(batch=256)};
+
+% Model Layer
+\node[box] (model) at (0,3) {\textbf{Model Layer}};
+\node[component] (architecture) at (-3,2) {MLP Architecture\\600→512→256→128→100};
+\node[component] (optimizer) at (0,2) {SGD Optimizer\\lr=0.001, mom=0.9};
+\node[component] (loss) at (3,2) {CrossEntropy\\Loss};
+
+% Privacy Layer
+\node[box] (privacy) at (-4.5,0) {\textbf{Privacy Layer}};
+\node[component] (dpsgd) at (-6,-1) {DP-SGD\\Gradient Clipping};
+\node[component] (noise) at (-4.5,-1) {Gaussian Noise\\$\sigma \in [0.5, 3.0]$};
+\node[component] (accounting) at (-3,-1) {RDP Accounting};
+
+% ZKP Layer
+\node[box] (zkp) at (4.5,0) {\textbf{ZKP Layer}};
+\node[component] (circuits) at (3,-1) {Circom Circuits\\4 circuits};
+\node[component] (prover) at (4.5,-1) {Groth16 Prover\\SnarkJS};
+\node[component] (verifier) at (6,-1) {Verifier\\12ms};
+
+% Evaluation Layer
+\node[box] (eval) at (0,-3) {\textbf{Evaluation Layer}};
+\node[component] (shadows) at (-3,-4) {Shadow Models\\4 models};
+\node[component] (attack) at (0,-4) {Attack Model\\LogisticReg};
+\node[component] (metrics) at (3,-4) {Metrics\\AUC, Advantage};
+
+% Arrows - Configuration to Data
+\draw[arrow] (config) -- (data);
+\draw[arrow] (seeds) -- (preprocess);
+\draw[arrow] (hyperparams) -- (preprocess);
+
+% Arrows - Data to Model
+\draw[arrow] (data) -- (model);
+\draw[arrow] (loader) -- (architecture);
+
+% Arrows - Model to Privacy/ZKP
+\draw[arrow] (model) -- (privacy);
+\draw[arrow] (model) -- (zkp);
+\draw[arrow] (optimizer) -- (dpsgd);
+\draw[arrow] (architecture) -- (circuits);
+
+% Arrows - Privacy components
+\draw[arrow] (dpsgd) -- (noise);
+\draw[arrow] (noise) -- (accounting);
+
+% Arrows - ZKP components
+\draw[arrow] (circuits) -- (prover);
+\draw[arrow] (prover) -- (verifier);
+
+% Arrows - to Evaluation
+\draw[arrow] (privacy) -- (eval);
+\draw[arrow] (accounting) -- (metrics);
+\draw[arrow] (architecture) -- (shadows);
+
+\end{tikzpicture}
+
+\end{document}
+
+

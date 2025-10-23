@@ -1,0 +1,51 @@
+% Standalone diagram: DP-SGD Training Pipeline
+% Compile with: pdflatex diagram2_dpsgd_pipeline.tex
+% Output: diagram2_dpsgd_pipeline.pdf
+
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes,arrows}
+
+\begin{document}
+
+\begin{tikzpicture}[
+    node distance=1.2cm,
+    startstop/.style={rectangle, rounded corners, draw, fill=red!20, text width=3cm, align=center, minimum height=1cm, font=\small},
+    process/.style={rectangle, draw, fill=blue!20, text width=3.5cm, align=center, minimum height=0.8cm, font=\footnotesize},
+    decision/.style={diamond, draw, fill=green!20, text width=2cm, align=center, minimum height=1cm, font=\footnotesize},
+    arrow/.style={->, thick}
+]
+
+\node[startstop] (start) {Start Training};
+\node[process, below of=start] (init) {Initialize Model \& Privacy Engine};
+\node[decision, below of=init] (epoch) {Epoch\\ < 50?};
+\node[process, below of=epoch, yshift=-0.5cm] (batch) {Sample Batch (n=256)};
+\node[process, below of=batch] (forward) {Forward Pass:\\ $L = \mathcal{L}(\theta, x, y)$};
+\node[process, below of=forward] (backward) {Backward:\\ Compute $\nabla_\theta L$};
+\node[process, below of=backward] (clip) {Clip:\\ $\tilde{g} = g / \max(1, \|g\|/C)$};
+\node[process, below of=clip] (noise) {Add Noise:\\ $\tilde{g} \leftarrow \tilde{g} + \mathcal{N}(0, \sigma^2 C^2 I)$};
+\node[process, below of=noise] (update) {Update:\\ $\theta \leftarrow \theta - \eta \tilde{g}$};
+\node[process, below of=update] (account) {Privacy Accounting:\\ Track $\epsilon$};
+\node[decision, below of=account, yshift=-0.5cm] (batch_done) {Batch\\Done?};
+\node[startstop, below of=batch_done, yshift=-0.5cm] (end) {Return Model \& $\epsilon$};
+
+% Arrows
+\draw[arrow] (start) -- (init);
+\draw[arrow] (init) -- (epoch);
+\draw[arrow] (epoch) -- node[right, font=\tiny] {Yes} (batch);
+\draw[arrow] (batch) -- (forward);
+\draw[arrow] (forward) -- (backward);
+\draw[arrow] (backward) -- (clip);
+\draw[arrow] (clip) -- (noise);
+\draw[arrow] (noise) -- (update);
+\draw[arrow] (update) -- (account);
+\draw[arrow] (account) -- (batch_done);
+\draw[arrow] (batch_done) -- node[right, font=\tiny] {Yes} (batch);
+\draw[arrow] (batch_done) -- node[right, font=\tiny] {No} ++(3,0) |- (epoch);
+\draw[arrow] (epoch) -- node[right, font=\tiny] {No} ++(3,0) |- (end);
+
+\end{tikzpicture}
+
+\end{document}
+
+

@@ -20,9 +20,14 @@ seaborn>=0.11.0
 # Differential Privacy (Core)
 opacus>=1.3.0
 
-# Differential Privacy (Optional - Enhanced functionality)
-diffprivlib>=0.6.0
+# Differential Privacy (Enhanced - Industry Standard)
 tensorflow-privacy>=0.8.0
+diffprivlib>=0.6.0
+
+# Advanced DP Libraries (2024/2025)
+pipeline-dp>=0.2.0
+opendp>=0.9.0
+pysyft>=0.8.0
 
 # Zero-Knowledge Proofs (Optional - Enhanced functionality)
 zkpy>=0.1.0

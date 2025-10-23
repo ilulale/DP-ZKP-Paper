@@ -14,6 +14,7 @@ from sklearn.metrics import roc_auc_score, accuracy_score, roc_curve, auc, confu
 from sklearn.preprocessing import StandardScaler
 from sklearn.impute import SimpleImputer
 import joblib
+import matplotlib.pyplot as plt
 
 from utils import (
     Config, set_seed, build_attack_features, save_json, 

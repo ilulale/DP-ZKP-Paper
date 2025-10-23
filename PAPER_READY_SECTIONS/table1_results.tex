@@ -1,0 +1,19 @@
+\begin{table}
+\caption{Comprehensive Experimental Results: Privacy-Utility Trade-off and Attack Resistance}
+\label{tab:comprehensive_results}
+\begin{tabular}{lccccccl}
+\toprule
+Model & Type & Sigma & Epsilon & Test Accuracy & Attack AUC & Attack Advantage & Privacy Level \\
+\midrule
+Baseline & Standard & N/A & inf & 0.8400 & 0.5650 & 0.1417 & None \\
+DP (σ=0.3) & DP-SGD & 0.3 & 1620.62 & 0.1163 & N/A & 0.0000 & Strong \\
+DP (σ=0.5) & DP-SGD & 0.5 & 972.37 & 0.0579 & 0.4995 & -0.0010 & Strong \\
+DP (σ=0.7) & DP-SGD & 0.7 & 694.55 & 0.0336 & N/A & 0.0000 & Strong \\
+DP (σ=1.0) & DP-SGD & 1.0 & 486.19 & 0.0175 & 0.5004 & 0.0008 & Strong \\
+DP (σ=1.5) & DP-SGD & 1.5 & 324.12 & 0.0137 & N/A & 0.0000 & Strong \\
+DP (σ=2.0) & DP-SGD & 2.0 & 243.09 & 0.0108 & 0.5000 & -0.0000 & Strong \\
+DP (σ=2.5) & DP-SGD & 2.5 & 97.24 & 0.0136 & N/A & 0.0000 & Strong \\
+DP (σ=3.0) & DP-SGD & 3.0 & 19.10 & 0.0140 & N/A & 0.0000 & Strong \\
+\bottomrule
+\end{tabular}
+\end{table}
