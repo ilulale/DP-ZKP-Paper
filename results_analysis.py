@@ -77,7 +77,7 @@ class ResultsAnalyzer:
                     logger.warning(f"Failed to load DP results from {dp_dir}: {e}")
         
         # Load attack evaluation results
-        attack_results_path = f"{Config.ARTIFACTS_DIR}/attack_evaluation_results.json"
+        attack_results_path = f"{Config.PUBLICATION_DIR}/attack_evaluation_results.json"
         if os.path.exists(attack_results_path):
             try:
                 attack_results = load_json(attack_results_path)
@@ -122,7 +122,7 @@ class ResultsAnalyzer:
         df = pd.DataFrame(df_data)
         
         # Save as CSV
-        df.to_csv(f"{Config.ARTIFACTS_DIR}/results_table.csv", index=False)
+        df.to_csv(f"{Config.PUBLICATION_DIR}/results_table.csv", index=False)
         
         # Print table
         logger.info("\\n" + "="*100)
@@ -225,7 +225,7 @@ class ResultsAnalyzer:
         ax4.legend(lines, labels, loc='center right')
         
         plt.tight_layout()
-        plt.savefig(f'{Config.ARTIFACTS_DIR}/privacy_utility_tradeoff.png', 
+        plt.savefig(f'{Config.PUBLICATION_DIR}/privacy_utility_tradeoff.png', 
                    dpi=300, bbox_inches='tight')
         plt.close()
         
@@ -261,7 +261,7 @@ class ResultsAnalyzer:
         plt.grid(True, alpha=0.3)
         
         plt.tight_layout()
-        plt.savefig(f'{Config.ARTIFACTS_DIR}/attack_roc_curves.png', 
+        plt.savefig(f'{Config.PUBLICATION_DIR}/attack_roc_curves.png', 
                    dpi=300, bbox_inches='tight')
         plt.close()
         
@@ -279,7 +279,7 @@ class ResultsAnalyzer:
         )
         
         # Save LaTeX table
-        with open(f"{Config.ARTIFACTS_DIR}/results_table.tex", "w", encoding="utf-8") as f:
+        with open(f"{Config.PUBLICATION_DIR}/results_table.tex", "w", encoding="utf-8") as f:
             f.write(latex_table)
         
         logger.info("Saved LaTeX table")
@@ -352,10 +352,10 @@ Differential privacy training incurs minimal computational overhead compared to 
 """
         
         # Save sections
-        with open(f"{Config.ARTIFACTS_DIR}/implementation_section.tex", "w", encoding="utf-8") as f:
+        with open(f"{Config.PUBLICATION_DIR}/implementation_section.tex", "w", encoding="utf-8") as f:
             f.write(implementation_section)
         
-        with open(f"{Config.ARTIFACTS_DIR}/results_section.tex", "w", encoding="utf-8") as f:
+        with open(f"{Config.PUBLICATION_DIR}/results_section.tex", "w", encoding="utf-8") as f:
             f.write(results_section)
         
         logger.info("Saved LaTeX sections")
@@ -390,12 +390,12 @@ Differential privacy training incurs minimal computational overhead compared to 
             "analysis_timestamp": None
         }
         
-        save_json(summary, f"{Config.ARTIFACTS_DIR}/analysis_summary.json")
+        save_json(summary, f"{Config.PUBLICATION_DIR}/analysis_summary.json")
         
         # Update tracker
         self.tracker.add_result("analysis_summary", summary)
         self.tracker.add_result("results_table", df.to_dict())
-        self.tracker.save(f"{Config.ARTIFACTS_DIR}/results_analysis_tracker.json")
+        self.tracker.save(f"{Config.PUBLICATION_DIR}/results_analysis_tracker.json")
         
         logger.info("\\n" + "="*60)
         logger.info("ANALYSIS COMPLETE")
@@ -406,7 +406,7 @@ Differential privacy training incurs minimal computational overhead compared to 
         logger.info("  - Privacy-utility tradeoff plots")
         logger.info("  - ROC curve comparison")
         logger.info("  - LaTeX paper sections")
-        logger.info("\\nAll outputs saved to artifacts/ directory")
+        logger.info(f"\nAll outputs saved to {Config.PUBLICATION_DIR} directory")
         
         return summary
 

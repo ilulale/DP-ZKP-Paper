@@ -9,6 +9,7 @@ import json
 import hashlib
 import secrets
 import logging
+import datetime
 from typing import Dict, List, Tuple, Optional, Any, Union
 from pathlib import Path
 import numpy as np
@@ -35,52 +36,130 @@ sns.set_palette("husl")
 class Config:
     """Configuration class for all experiments."""
     
-    # Data configuration
-    DATASET_NAME = "Purchase-100"
-    TRAIN_SIZE = 25000
+    # --- Static settings ---
     VAL_SIZE = 0.1
     TEST_SIZE = 0.2
-    
-    # Model configuration
     HIDDEN_DIMS = [512, 256, 128]
-    NUM_CLASSES = 100
-    INPUT_DIM = 600
-    
-    # Training configuration
     EPOCHS = 30
     BATCH_SIZE = 256
     LR = 0.01
     MOMENTUM = 0.9
-    
-    # DP configuration
     NOISE_MULTIPLIERS = [0.5, 1.0, 2.0]
     MAX_GRAD_NORM = 1.0
     DELTA = 1e-5
-    
-    # Attack configuration
     NUM_SHADOWS = 4
     SHADOW_EPOCHS = 30
     USE_DERIVED_FEATURES = True
     TOPK = 3
-    
-    # ZKP configuration
     NOISE_RANGE = 100
     AUDIT_EPSILON = 1.0
-    
-    # Reproducibility
     RANDOM_STATE = 42
     
-    # Paths
-    ARTIFACTS_DIR = "artifacts"
-    DATA_DIR = "purchase_splits"
+    # --- Dynamically loaded settings ---
+    DATASET_NAME: Optional[str] = None
+    INPUT_DIM: Optional[int] = None
+    NUM_CLASSES: Optional[int] = None
+    VOCAB_SIZE: Optional[int] = None
+
+    # --- RNN specific ---
+    EMBEDDING_DIM = 100
+    HIDDEN_DIM = 128
     
+    # --- Paths ---
+    ARTIFACTS_DIR = "artifacts"
+    DATA_DIR: Optional[str] = None
+    
+    # --- Dynamically Initialized Paths ---
+    RUN_TIMESTAMP: Optional[str] = None
+    MODEL_NAME: Optional[str] = None
+    PUBLICATION_DIR: Optional[str] = None
+
+    @classmethod
+    def load_dataset_config(cls, dataset_name: str):
+        """Loads configuration specific to the chosen dataset."""
+        cls.DATASET_NAME = dataset_name
+        if dataset_name == "purchase":
+            cls.DATA_DIR = "purchase_splits"
+        elif dataset_name == "fashion_mnist":
+            cls.DATA_DIR = "fashion_mnist_splits"
+        elif dataset_name == "ag_news":
+            cls.DATA_DIR = "ag_news_splits"
+        else:
+            raise ValueError(f"Unknown dataset: {dataset_name}")
+
+        meta_path = os.path.join(cls.DATA_DIR, "meta.json")
+        if not os.path.exists(meta_path):
+            raise FileNotFoundError(
+                f"meta.json not found for dataset {dataset_name}. "
+                f"Please run 'python prepare_dataset.py --dataset {dataset_name}' first."
+            )
+        
+        with open(meta_path, "r") as f:
+            metadata = json.load(f)
+        
+        if "input_dim" in metadata:
+            cls.INPUT_DIM = metadata["input_dim"]
+        else:
+            # Try to infer from data
+            try:
+                X_train = np.load(os.path.join(cls.DATA_DIR, "X_train.npy"))
+                cls.INPUT_DIM = X_train.shape[1]
+                logger.warning(f"Inferred input_dim from data shape: {cls.INPUT_DIM}")
+            except (FileNotFoundError, IndexError):
+                raise ValueError("Cannot determine input_dim. Please ensure 'input_dim' is in meta.json or X_train.npy exists and is not empty.")
+
+        if "num_classes" in metadata:
+            cls.NUM_CLASSES = metadata["num_classes"]
+        else:
+            # Try to infer from data
+            try:
+                y_train = np.load(os.path.join(cls.DATA_DIR, "y_train.npy"))
+                cls.NUM_CLASSES = len(np.unique(y_train))
+                logger.warning(f"Inferred num_classes from data: {cls.NUM_CLASSES}")
+            except (FileNotFoundError, IndexError):
+                raise ValueError("Cannot determine num_classes. Please ensure 'num_classes' is in meta.json or y_train.npy exists and is not empty.")
+
+        if "vocab_size" in metadata:
+            cls.VOCAB_SIZE = metadata["vocab_size"]
+        logger.info(f"Loaded config for {dataset_name}: InputDim={cls.INPUT_DIM}, NumClasses={cls.NUM_CLASSES}")
+
+
+    @classmethod
+    def initialize_run(cls, model_name: str, dataset_name: str) -> None:
+        """Initializes a new run with a unique ID for publication artifacts."""
+        cls.load_dataset_config(dataset_name)
+
+        if cls.RUN_TIMESTAMP is None:
+            cls.RUN_TIMESTAMP = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        
+        cls.MODEL_NAME = model_name
+        
+        # Create a unique directory for this run's publication artifacts
+        run_identifier = f"{cls.RUN_TIMESTAMP}_{dataset_name}_{model_name}"
+        cls.PUBLICATION_DIR = str(Path("experiment_runs") / run_identifier)
+
     @classmethod
     def setup_directories(cls) -> None:
-        """Create necessary directories."""
+        """Create necessary directories for the current run."""
+        if not cls.PUBLICATION_DIR:
+            raise RuntimeError("Config not initialized. Call initialize_run() first.")
+            
         os.makedirs(cls.ARTIFACTS_DIR, exist_ok=True)
+        os.makedirs(cls.PUBLICATION_DIR, exist_ok=True)
         os.makedirs(cls.DATA_DIR, exist_ok=True)
+        
+        # These directories are for models, so they should be under the main ARTIFACTS_DIR
         for noise_mult in cls.NOISE_MULTIPLIERS:
             os.makedirs(f"{cls.ARTIFACTS_DIR}/dp_sigma_{noise_mult}", exist_ok=True)
+        
+        # Create shadow model directories in the static artifacts path
+        shadow_base = Path(cls.ARTIFACTS_DIR) / "shadows"
+        for i in range(cls.NUM_SHADOWS):
+            os.makedirs(shadow_base / f"shadow_{i}", exist_ok=True)
+            
+        # Create baseline model directory
+        os.makedirs(f"{cls.ARTIFACTS_DIR}/baseline", exist_ok=True)
+
 
 def set_seed(seed: int = Config.RANDOM_STATE) -> None:
     """Set random seeds for reproducibility."""
@@ -119,6 +198,65 @@ class MLP(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.net(x)
 
+class LogisticRegression(nn.Module):
+    """Logistic Regression model."""
+    def __init__(self, input_dim: int, num_classes: int):
+        super().__init__()
+        self.linear = nn.Linear(input_dim, num_classes)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(x)
+
+class SVM(nn.Module):
+    """Linear SVM model implemented in PyTorch."""
+    def __init__(self, input_dim: int, num_classes: int):
+        super().__init__()
+        self.linear = nn.Linear(input_dim, num_classes)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(x)
+
+class CNN(nn.Module):
+    """Simple CNN for image datasets like Fashion-MNIST."""
+    def __init__(self, num_classes: int):
+        super().__init__()
+        self.conv_stack = nn.Sequential(
+            nn.Conv2d(1, 16, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+            nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+        )
+        self.fc_stack = nn.Sequential(
+            nn.Linear(32 * 7 * 7, 128),
+            nn.ReLU(),
+            nn.Linear(128, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # Reshape data if it's flat
+        if x.dim() == 2:
+            x = x.view(-1, 1, 28, 28)
+        x = self.conv_stack(x)
+        x = x.view(x.size(0), -1)  # Flatten
+        logits = self.fc_stack(x)
+        return logits
+
+class RNN(nn.Module):
+    """A simple RNN model for text classification."""
+    def __init__(self, vocab_size: int, embedding_dim: int, hidden_dim: int, output_dim: int):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embedding_dim)
+        self.rnn = nn.LSTM(embedding_dim, hidden_dim, batch_first=True)
+        self.fc = nn.Linear(hidden_dim, output_dim)
+
+    def forward(self, text):
+        embedded = self.embedding(text)
+        output, (hidden, cell) = self.rnn(embedded)
+        hidden = hidden.squeeze(0)
+        return self.fc(hidden)
+
 def create_dataloaders(
     X_train: np.ndarray, 
     y_train: np.ndarray,
@@ -127,12 +265,19 @@ def create_dataloaders(
     batch_size: int = Config.BATCH_SIZE
 ) -> Tuple[DataLoader, DataLoader]:
     """Create PyTorch dataloaders."""
+    if Config.MODEL_NAME == 'rnn':
+        X_train_tensor = torch.from_numpy(X_train).long()
+        X_test_tensor = torch.from_numpy(X_test).long()
+    else:
+        X_train_tensor = torch.from_numpy(X_train).float()
+        X_test_tensor = torch.from_numpy(X_test).float()
+
     train_ds = TensorDataset(
-        torch.from_numpy(X_train).float(), 
+        X_train_tensor, 
         torch.from_numpy(y_train).long()
     )
     test_ds = TensorDataset(
-        torch.from_numpy(X_test).float(), 
+        X_test_tensor, 
         torch.from_numpy(y_test).long()
     )
     
@@ -398,6 +543,8 @@ def setup_logging(level: int = logging.INFO) -> None:
         ]
     )
 
-# Initialize configuration
-Config.setup_directories()
-set_seed()
+def initialize_experiment(dataset_name: str, model_name: str, seed: int = Config.RANDOM_STATE) -> None:
+    """Initializes experiment config, directories, and seeds."""
+    Config.initialize_run(model_name=model_name, dataset_name=dataset_name)
+    Config.setup_directories()
+    set_seed(seed)

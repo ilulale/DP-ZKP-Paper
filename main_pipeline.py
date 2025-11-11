@@ -10,10 +10,12 @@ import time
 import argparse
 from typing import List, Dict, Any, Optional
 from pathlib import Path
+import matplotlib.pyplot as plt
 
 from utils import (
-    Config, set_seed, check_dependencies, setup_logging, 
-    ExperimentTracker, logger
+    Config, check_dependencies, setup_logging, 
+    ExperimentTracker, logger, MLP, create_dataloaders, LogisticRegression, SVM, CNN, RNN,
+    initialize_experiment
 )
 
 # Import all modules
@@ -36,16 +38,28 @@ except ImportError as e:
 class PipelineRunner:
     """Main pipeline runner with comprehensive error handling."""
     
-    def __init__(self, verbose: bool = False):
+    def __init__(self, verbose: bool = False, model: str = "mlp"):
         self.verbose = verbose
         self.tracker = ExperimentTracker("main_pipeline")
         self.results = {}
+        self.model_name = model
         
         # Setup logging
         log_level = 10 if verbose else 20  # DEBUG if verbose, INFO otherwise
         setup_logging(log_level)
         
-        logger.info("Initialized main pipeline runner")
+        logger.info(f"Initialized main pipeline runner with model: {self.model_name}")
+    
+    def _get_model(self, input_dim, num_classes):
+        if self.model_name == "logistic_regression":
+            return LogisticRegression(input_dim, num_classes)
+        elif self.model_name == "svm":
+            return SVM(input_dim, num_classes)
+        elif self.model_name == "cnn":
+            return CNN(num_classes)
+        elif self.model_name == "rnn":
+            return RNN(Config.VOCAB_SIZE, Config.EMBEDDING_DIM, Config.HIDDEN_DIM, num_classes)
+        return MLP(input_dim, Config.HIDDEN_DIMS, num_classes)
     
     def check_prerequisites(self) -> bool:
         """Check all prerequisites for running the pipeline."""
@@ -72,7 +86,7 @@ class PipelineRunner:
         
         if missing_files:
             logger.error(f"Missing data files: {missing_files}")
-            logger.error("Please run data preparation first.")
+            logger.error(f"Please run 'python prepare_dataset.py --dataset {Config.DATASET_NAME}' first.")
             return False
         
         # Check artifacts directory
@@ -95,8 +109,11 @@ class PipelineRunner:
             X_test = np.load(f"{Config.DATA_DIR}/X_test.npy")
             y_test = np.load(f"{Config.DATA_DIR}/y_test.npy")
             
+            # Create a function that returns a new model instance
+            get_model_fn = lambda: self._get_model(Config.INPUT_DIM, Config.NUM_CLASSES)
+
             # Train models
-            results = train_all_dp_models(X_train, y_train, X_test, y_test)
+            results = train_all_dp_models(get_model_fn, X_train, y_train, X_test, y_test)
             
             if results:
                 self.results["dp_training"] = results
@@ -195,11 +212,25 @@ class PipelineRunner:
         logger.info("Starting DP library optimization...")
         
         try:
+            import numpy as np
+
+            # Load data
+            X_train = np.load(f"{Config.DATA_DIR}/X_train.npy")
+            y_train = np.load(f"{Config.DATA_DIR}/y_train.npy")
+            X_test = np.load(f"{Config.DATA_DIR}/X_test.npy")
+            y_test = np.load(f"{Config.DATA_DIR}/y_test.npy")
+
+            # Create dataloaders
+            train_loader, test_loader = create_dataloaders(X_train, y_train, X_test, y_test)
+            
+            # Get model
+            model = self._get_model(Config.INPUT_DIM, Config.NUM_CLASSES)
+
             dp_manager = DPLibraryManager()
             results = dp_manager.train_with_dp(
-                model=MLP(600, Config.HIDDEN_DIMS, 100),
-                train_loader=None,  # Would need actual data
-                test_loader=None,   # Would need actual data
+                model=model,
+                train_loader=train_loader,
+                test_loader=test_loader,
                 noise_multiplier=1.0,
                 epochs=5  # Short demo
             )
@@ -329,9 +360,9 @@ class PipelineRunner:
         total_steps = len(steps_to_run)
         
         for step_name in steps_to_run:
-            logger.info(f"\\n{'='*60}")
+            logger.info(f"\n{'='*60}")
             logger.info(f"Running: {step_name}")
-            logger.info(f"{'='*60}")
+            logger.info(f"{ '='*60}")
             
             try:
                 if all_steps[step_name]():
@@ -346,9 +377,9 @@ class PipelineRunner:
         
         # Summary
         total_time = time.time() - start_time
-        logger.info(f"\\n{'='*80}")
+        logger.info(f"\n{'='*80}")
         logger.info("PIPELINE SUMMARY")
-        logger.info(f"{'='*80}")
+        logger.info(f"{ '='*80}")
         logger.info(f"Completed: {successful_steps}/{total_steps} steps")
         logger.info(f"Total time: {total_time:.1f} seconds")
         
@@ -395,7 +426,7 @@ class PipelineRunner:
         
         # Update tracker
         self.tracker.add_result("pipeline_summary", summary)
-        self.tracker.save(f"{Config.ARTIFACTS_DIR}/pipeline_summary.json")
+        self.tracker.save(f"{Config.PUBLICATION_DIR}/pipeline_summary.json")
         
         logger.info("✅ Final summary saved")
 
@@ -408,28 +439,35 @@ def main():
                                "dp_library_optimization", "zkp_library_optimization",
                                "attack_library_optimization", "evaluation_library_optimization"],
                        help="Specific steps to run (default: all)")
+    parser.add_argument("--dataset", type=str, default="purchase",
+                        choices=["purchase", "fashion_mnist", "ag_news"],
+                        help="Dataset to use for the experiment")
     parser.add_argument("--verbose", "-v", action="store_true",
                        help="Enable verbose logging")
     parser.add_argument("--seed", type=int, default=Config.RANDOM_STATE,
                        help="Random seed for reproducibility")
+    parser.add_argument("--model", type=str, default="mlp",
+                        choices=["mlp", "logistic_regression", "svm", "cnn", "rnn"],
+                        help="Model to use for training")
     
     args = parser.parse_args()
     
-    # Set random seed
-    set_seed(args.seed)
+    # Initialize experiment (sets up directories and seed)
+    initialize_experiment(dataset_name=args.dataset, model_name=args.model, seed=args.seed)
     
     # Create and run pipeline
-    runner = PipelineRunner(verbose=args.verbose)
+    runner = PipelineRunner(verbose=args.verbose, model=args.model)
     success = runner.run_pipeline(steps=args.steps)
     
     if success:
-        logger.info("\\n🎉 Pipeline completed successfully!")
+        logger.info("\n🎉 Pipeline completed successfully!")
         logger.info("Check the artifacts/ directory for all generated content.")
         sys.exit(0)
     else:
-        logger.error("\\n⚠️  Pipeline encountered issues.")
+        logger.info("\n⚠️  Pipeline encountered issues.")
         logger.error("Check the output above for details on what went wrong.")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

@@ -36,11 +36,15 @@ class DPLibraryManager:
         try:
             from opacus import PrivacyEngine as OpacusPrivacyEngine
             from opacus.validators import ModuleValidator
+            from opacus.utils.batch_memory_manager import BatchMemoryManager
+            self.OpacusPrivacyEngine = OpacusPrivacyEngine
+            self.ModuleValidator = ModuleValidator
+            self.BatchMemoryManager = BatchMemoryManager
             libraries['opacus'] = True
             logger.info("✅ Opacus available")
-        except ImportError:
+        except Exception as e:
             libraries['opacus'] = False
-            logger.warning("❌ Opacus not available")
+            logger.warning(f"❌ Opacus not available: {e}")
         
         # Check Diffprivlib
         try:
@@ -64,27 +68,21 @@ class DPLibraryManager:
     
     def get_best_dp_engine(self, model: nn.Module, optimizer: optim.Optimizer, 
                           train_loader: DataLoader, noise_multiplier: float, 
-                          max_grad_norm: float) -> Tuple[Any, str]:
+                          max_grad_norm: float) -> Tuple[Any, str, nn.Module, optim.Optimizer, DataLoader]:
         """
         Get the best available DP engine.
-        
-        Returns:
-            Tuple of (engine, library_name)
         """
         # Priority order: Opacus > Manual fallback
         if self.available_libraries.get('opacus', False):
             try:
-                from opacus import PrivacyEngine as OpacusPrivacyEngine
-                from opacus.validators import ModuleValidator
-                
                 # Validate model
-                errors = ModuleValidator.validate(model, strict=False)
+                errors = self.ModuleValidator.validate(model, strict=False)
                 if errors:
                     logger.info("Fixing model compatibility issues...")
-                    model = ModuleValidator.fix(model)
+                    model = self.ModuleValidator.fix(model)
                 
                 # Create Opacus engine
-                privacy_engine = OpacusPrivacyEngine()
+                privacy_engine = self.OpacusPrivacyEngine()
                 model, optimizer, train_loader = privacy_engine.make_private(
                     module=model,
                     optimizer=optimizer,
@@ -94,7 +92,7 @@ class DPLibraryManager:
                 )
                 
                 logger.info("✅ Using Opacus DP engine")
-                return privacy_engine, 'opacus'
+                return privacy_engine, 'opacus', model, optimizer, train_loader
                 
             except Exception as e:
                 logger.warning(f"Opacus setup failed: {e}, trying fallback")
@@ -105,7 +103,7 @@ class DPLibraryManager:
         privacy_engine.attach(model, optimizer, train_loader)
         
         logger.info("✅ Using manual DP engine")
-        return privacy_engine, 'manual'
+        return privacy_engine, 'manual', model, optimizer, train_loader
     
     def train_with_dp(self, model: nn.Module, train_loader: DataLoader, 
                      test_loader: DataLoader, noise_multiplier: float,
@@ -121,8 +119,8 @@ class DPLibraryManager:
         optimizer = optim.SGD(model.parameters(), lr=Config.LR, momentum=Config.MOMENTUM)
         criterion = nn.CrossEntropyLoss()
         
-        # Get DP engine
-        dp_engine, library_name = self.get_best_dp_engine(
+        # Get DP engine and potentially wrapped objects
+        dp_engine, library_name, model, optimizer, train_loader = self.get_best_dp_engine(
             model, optimizer, train_loader, noise_multiplier, max_grad_norm
         )
         
@@ -133,20 +131,34 @@ class DPLibraryManager:
             model.train()
             running_loss = 0.0
             
-            for batch_idx, (xb, yb) in enumerate(train_loader):
-                xb, yb = xb.to(device), yb.to(device)
-                
-                optimizer.zero_grad()
-                logits = model(xb)
-                loss = criterion(logits, yb)
-                loss.backward()
-                
-                # Add noise if using manual DP
-                if library_name == 'manual':
+            if library_name == 'opacus':
+                with self.BatchMemoryManager(
+                    data_loader=train_loader,
+                    max_physical_batch_size=Config.BATCH_SIZE,
+                    optimizer=optimizer
+                ) as memory_safe_loader:
+                    for batch_idx, (xb, yb) in enumerate(memory_safe_loader):
+                        xb, yb = xb.to(device), yb.to(device)
+                        
+                        optimizer.zero_grad()
+                        logits = model(xb)
+                        loss = criterion(logits, yb)
+                        loss.backward()
+                        optimizer.step()
+                        running_loss += loss.item() * xb.size(0)
+            else: # Manual mode
+                for batch_idx, (xb, yb) in enumerate(train_loader):
+                    xb, yb = xb.to(device), yb.to(device)
+                    
+                    optimizer.zero_grad()
+                    logits = model(xb)
+                    loss = criterion(logits, yb)
+                    loss.backward()
+                    
                     dp_engine.add_noise_to_gradients(model)
-                
-                optimizer.step()
-                running_loss += loss.item() * xb.size(0)
+                    
+                    optimizer.step()
+                    running_loss += loss.item() * xb.size(0)
             
             # Evaluation
             train_acc = evaluate_model(model, train_loader, device)

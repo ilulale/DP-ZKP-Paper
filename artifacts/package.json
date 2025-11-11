@@ -1,0 +1,17 @@
+{
+    "name": "audit-zkp",
+    "version": "1.0.0",
+    "description": "ZKP proof for audit sanitization",
+    "scripts": {
+        "compile": "circom audit.circom --r1cs --wasm --sym",
+        "setup": "snarkjs powersoftau new bn128 12 pot12_0000.ptau -v",
+        "prove": "snarkjs groth16 prove audit_0001.zkey audit_js/witness.wtns proof.json public.json",
+        "verify": "snarkjs groth16 verify verification_key.json public.json proof.json"
+    },
+    "dependencies": {
+        "snarkjs": "^0.7.0"
+    },
+    "devDependencies": {
+        "circom": "^2.0.0"
+    }
+}

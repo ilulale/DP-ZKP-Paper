@@ -6,7 +6,7 @@ Implements DP-SGD with comprehensive error handling and logging.
 
 import os
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Callable
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -17,7 +17,7 @@ from utils import (
     Config, set_seed, get_device, MLP, create_dataloaders, 
     evaluate_model, save_model_outputs, save_json, 
     ExperimentTracker, validate_data_shapes, PrivacyEngine,
-    logger
+    logger, SVM, CNN
 )
 
 class DPTrainer:
@@ -40,30 +40,17 @@ class DPTrainer:
         try:
             from opacus import PrivacyEngine as OpacusPrivacyEngine
             from opacus.validators import ModuleValidator
+            from opacus.utils.batch_memory_manager import BatchMemoryManager
             self.OpacusPrivacyEngine = OpacusPrivacyEngine
             self.ModuleValidator = ModuleValidator
+            self.BatchMemoryManager = BatchMemoryManager
             return True
         except Exception as e:
             logger.warning(f"Opacus not available: {e}")
             return False
     
-    def _create_model(self, input_dim: int, num_classes: int) -> nn.Module:
-        """Create and validate model."""
-        model = MLP(input_dim, Config.HIDDEN_DIMS, num_classes).to(self.device)
-        
-        if self.opacus_available:
-            try:
-                errors = self.ModuleValidator.validate(model, strict=False)
-                if errors:
-                    logger.info("Fixing model compatibility issues...")
-                    model = self.ModuleValidator.fix(model)
-            except Exception as e:
-                logger.warning(f"Model validation failed: {e}")
-        
-        return model
-    
     def _setup_privacy_engine(self, model: nn.Module, optimizer: optim.Optimizer, 
-                            train_loader: DataLoader) -> bool:
+                            train_loader: DataLoader) -> Tuple[bool, nn.Module, optim.Optimizer, DataLoader]:
         """Setup privacy engine (Opacus or manual)."""
         if self.opacus_available:
             try:
@@ -76,7 +63,7 @@ class DPTrainer:
                     max_grad_norm=self.max_grad_norm,
                 )
                 logger.info("Opacus privacy engine attached successfully")
-                return True
+                return True, model, optimizer, train_loader
             except Exception as e:
                 logger.warning(f"Opacus setup failed: {e}, falling back to manual DP")
         
@@ -84,10 +71,11 @@ class DPTrainer:
         self.privacy_engine = PrivacyEngine(self.noise_multiplier, self.max_grad_norm)
         self.privacy_engine.attach(model, optimizer, train_loader)
         logger.info("Manual privacy engine attached")
-        return False
+        return False, model, optimizer, train_loader
     
     def train(
         self, 
+        model: nn.Module,
         X_train: np.ndarray, 
         y_train: np.ndarray,
         X_test: np.ndarray, 
@@ -96,34 +84,29 @@ class DPTrainer:
     ) -> Dict[str, any]:
         """
         Train DP model with comprehensive error handling.
-        
-        Args:
-            X_train: Training features
-            y_train: Training labels
-            X_test: Test features
-            y_test: Test labels
-            epochs: Number of training epochs
-            
-        Returns:
-            Dictionary containing training results and metadata
         """
         start_time = time.time()
         
         try:
-            # Validate inputs
-            validate_data_shapes(X_train, y_train, Config.INPUT_DIM)
-            validate_data_shapes(X_test, y_test, Config.INPUT_DIM)
+            # Validate inputs for non-CNN models
+            if not isinstance(model, CNN):
+                validate_data_shapes(X_train, y_train, Config.INPUT_DIM)
+                validate_data_shapes(X_test, y_test, Config.INPUT_DIM)
             
-            # Create model and dataloaders
-            model = self._create_model(X_train.shape[1], len(np.unique(y_train)))
+            # Create dataloaders
+            model = model.to(self.device)
             train_loader, test_loader = create_dataloaders(X_train, y_train, X_test, y_test)
             
             # Setup optimizer and loss
             optimizer = optim.SGD(model.parameters(), lr=Config.LR, momentum=Config.MOMENTUM)
-            criterion = nn.CrossEntropyLoss()
+            
+            if isinstance(model, SVM):
+                criterion = nn.MultiMarginLoss()
+            else:
+                criterion = nn.CrossEntropyLoss()
             
             # Setup privacy engine
-            using_opacus = self._setup_privacy_engine(model, optimizer, train_loader)
+            using_opacus, model, optimizer, train_loader = self._setup_privacy_engine(model, optimizer, train_loader)
             
             # Training loop
             train_accs, test_accs, losses = [], [], []
@@ -135,21 +118,36 @@ class DPTrainer:
                 model.train()
                 running_loss = 0.0
                 
-                for batch_idx, (xb, yb) in enumerate(train_loader):
-                    xb, yb = xb.to(self.device), yb.to(self.device)
-                    
-                    optimizer.zero_grad()
-                    logits = model(xb)
-                    loss = criterion(logits, yb)
-                    loss.backward()
-                    
-                    # Add noise if using manual DP
-                    if not using_opacus and self.privacy_engine:
-                        self.privacy_engine.add_noise_to_gradients(model)
-                    
-                    optimizer.step()
-                    running_loss += loss.item() * xb.size(0)
-                
+                if using_opacus:
+                    with self.BatchMemoryManager(
+                        data_loader=train_loader,
+                        max_physical_batch_size=Config.BATCH_SIZE,
+                        optimizer=optimizer
+                    ) as memory_safe_loader:
+                        for batch_idx, (xb, yb) in enumerate(memory_safe_loader):
+                            xb, yb = xb.to(self.device), yb.to(self.device)
+                            
+                            optimizer.zero_grad()
+                            logits = model(xb)
+                            loss = criterion(logits, yb)
+                            loss.backward()
+                            optimizer.step()
+                            running_loss += loss.item() * xb.size(0)
+                else:
+                    for batch_idx, (xb, yb) in enumerate(train_loader):
+                        xb, yb = xb.to(self.device), yb.to(self.device)
+                        
+                        optimizer.zero_grad()
+                        logits = model(xb)
+                        loss = criterion(logits, yb)
+                        loss.backward()
+                        
+                        if self.privacy_engine:
+                            self.privacy_engine.add_noise_to_gradients(model)
+                        
+                        optimizer.step()
+                        running_loss += loss.item() * xb.size(0)
+
                 # Evaluation
                 train_acc = evaluate_model(model, train_loader, self.device)
                 test_acc = evaluate_model(model, test_loader, self.device)
@@ -196,20 +194,19 @@ class DPTrainer:
             
             torch.save(model.state_dict(), f"{output_dir}/model.pt")
             
-            # Save model outputs for attack evaluation
-            train_ds = torch.utils.data.TensorDataset(
-                torch.from_numpy(X_train).float(), 
-                torch.from_numpy(y_train).long()
-            )
-            test_ds = torch.utils.data.TensorDataset(
-                torch.from_numpy(X_test).float(), 
-                torch.from_numpy(y_test).long()
-            )
+            if Config.MODEL_NAME == 'rnn':
+                X_train_tensor = torch.from_numpy(X_train).long()
+                X_test_tensor = torch.from_numpy(X_test).long()
+            else:
+                X_train_tensor = torch.from_numpy(X_train).float()
+                X_test_tensor = torch.from_numpy(X_test).float()
+
+            train_ds = torch.utils.data.TensorDataset(X_train_tensor, torch.from_numpy(y_train).long())
+            test_ds = torch.utils.data.TensorDataset(X_test_tensor, torch.from_numpy(y_test).long())
             
             save_model_outputs(model, train_ds, f"{output_dir}/train", self.device)
             save_model_outputs(model, test_ds, f"{output_dir}/test", self.device)
             
-            # Prepare results
             results = {
                 "noise_multiplier": self.noise_multiplier,
                 "epsilon": float(final_epsilon) if final_epsilon is not None else None,
@@ -228,16 +225,9 @@ class DPTrainer:
                 "training_time": time.time() - start_time
             }
             
-            # Save results
             save_json(results, f"{output_dir}/training_summary.json")
-            
-            # Update tracker
             self.tracker.add_result("training_summary", results)
-            self.tracker.add_metadata("config", {
-                "noise_multiplier": self.noise_multiplier,
-                "max_grad_norm": self.max_grad_norm,
-                "epochs": epochs
-            })
+            self.tracker.add_metadata("config", {"noise_multiplier": self.noise_multiplier, "max_grad_norm": self.max_grad_norm, "epochs": epochs})
             
             logger.info(f"Training completed successfully in {time.time() - start_time:.1f}s")
             logger.info(f"Final test accuracy: {test_accs[-1]:.4f}")
@@ -251,6 +241,7 @@ class DPTrainer:
             raise
 
 def train_all_dp_models(
+    get_model_fn: Callable[[], nn.Module],
     X_train: np.ndarray, 
     y_train: np.ndarray,
     X_test: np.ndarray, 
@@ -258,20 +249,10 @@ def train_all_dp_models(
 ) -> List[Dict[str, any]]:
     """
     Train DP models with all configured noise multipliers.
-    
-    Args:
-        X_train: Training features
-        y_train: Training labels
-        X_test: Test features
-        y_test: Test labels
-        
-    Returns:
-        List of training results for each noise multiplier
     """
     logger.info(f"Starting DP training with noise multipliers: {Config.NOISE_MULTIPLIERS}")
     
     results = []
-    overall_tracker = ExperimentTracker("dp_training_all")
     
     for noise_mult in Config.NOISE_MULTIPLIERS:
         try:
@@ -279,12 +260,12 @@ def train_all_dp_models(
             logger.info(f"Training DP model with σ = {noise_mult}")
             logger.info(f"{'='*60}")
             
+            model = get_model_fn()  # Create a fresh model for each run
             trainer = DPTrainer(noise_mult)
-            result = trainer.train(X_train, y_train, X_test, y_test)
+            result = trainer.train(model, X_train, y_train, X_test, y_test)
             results.append(result)
             
-            # Log summary
-            eps_str = f"{result['epsilon']:.3f}" if result['epsilon'] else "Unknown"
+            eps_str = f"{result['epsilon']:.3f}" if result.get('epsilon') else "Unknown"
             logger.info(f"σ={noise_mult:3.1f} → ε={eps_str:>8} → Test Acc: {result['final_test_accuracy']:.4f}")
             
         except Exception as e:
@@ -306,13 +287,13 @@ def train_all_dp_models(
         }
     }
     
-    save_json(overall_summary, f"{Config.ARTIFACTS_DIR}/dp_results_summary.json")
+    save_json(overall_summary, f"{Config.PUBLICATION_DIR}/dp_training_summary.json")
     
     logger.info(f"{'='*60}")
     logger.info("DP Training Complete!")
     logger.info(f"{'='*60}")
     for result in results:
-        eps_str = f"{result['epsilon']:.3f}" if result['epsilon'] else "Unknown"
+        eps_str = f"{result['epsilon']:.3f}" if result.get('epsilon') else "Unknown"
         logger.info(f"σ={result['noise_multiplier']:3.1f} → ε={eps_str:>8} → Test Acc: {result['final_test_accuracy']:.4f}")
     
     return results
@@ -325,7 +306,6 @@ def main():
         logger.error("Missing dependencies. Please install required packages.")
         return
     
-    # Load data
     try:
         X_train = np.load(f"{Config.DATA_DIR}/X_train.npy")
         y_train = np.load(f"{Config.DATA_DIR}/y_train.npy")
@@ -339,8 +319,9 @@ def main():
         logger.error("Please run data preparation first.")
         return
     
-    # Train all models
-    results = train_all_dp_models(X_train, y_train, X_test, y_test)
+    get_model_fn = lambda: MLP(X_train.shape[1], Config.HIDDEN_DIMS, len(np.unique(y_train)))
+
+    results = train_all_dp_models(get_model_fn, X_train, y_train, X_test, y_test)
     
     if results:
         logger.info(f"Successfully trained {len(results)} DP models")

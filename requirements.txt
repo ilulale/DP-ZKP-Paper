@@ -25,14 +25,14 @@ diffprivlib>=0.6.0
 tensorflow-privacy>=0.8.0
 
 # Zero-Knowledge Proofs (Optional - Enhanced functionality)
-zkpy>=0.1.0
-zksk>=0.1.0
-pyzero>=0.1.0
-znakes>=0.1.0
+# zkpy>=0.1.0
+# zksk>=0.1.0
+# pyzero>=0.1.0
+# znakes>=0.1.0
 
 # Privacy Attack Libraries (Optional - Enhanced functionality)
-privacy-meter>=0.1.0
-ml-privacy-meter>=0.1.0
+# privacy-meter>=0.1.0
+# ml-privacy-meter>=0.1.0
 
 # Evaluation and Metrics (Optional - Enhanced functionality)
 scikit-plot>=0.3.0
@@ -50,3 +50,4 @@ pytest-cov>=3.0.0
 # Optional: For ZKP circuit compilation (requires Node.js)
 # circom>=2.0.0
 # snarkjs>=0.7.0
+torchtext==0.18.0

@@ -8,6 +8,7 @@ import os
 import glob
 from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
+import matplotlib.pyplot as plt
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import roc_auc_score, accuracy_score, roc_curve, auc, confusion_matrix
@@ -257,7 +258,7 @@ class AttackEvaluator:
                         xytext=(5, 5), textcoords='offset points', fontsize=8)
         
         plt.tight_layout()
-        plt.savefig(f'{Config.ARTIFACTS_DIR}/attack_results_comparison.png', 
+        plt.savefig(f'{Config.PUBLICATION_DIR}/attack_results_comparison.png', 
                    dpi=300, bbox_inches='tight')
         plt.close()
         
@@ -300,7 +301,7 @@ class AttackEvaluator:
             return []
         
         # Save results
-        save_json(results, f"{Config.ARTIFACTS_DIR}/attack_evaluation_results.json")
+        save_json(results, f"{Config.PUBLICATION_DIR}/attack_evaluation_results.json")
         
         # Create comparison plots
         self._create_comparison_plots(results)
@@ -317,7 +318,7 @@ class AttackEvaluator:
         
         # Update tracker
         self.tracker.add_result("evaluation_results", results)
-        self.tracker.save(f"{Config.ARTIFACTS_DIR}/attack_evaluation_tracker.json")
+        self.tracker.save(f"{Config.PUBLICATION_DIR}/attack_evaluation_tracker.json")
         
         return results
 
