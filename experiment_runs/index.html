@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pipeline Summary Parser</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 2rem;
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+
+        #drop-zone {
+            border: 3px dashed #bdc3c7;
+            border-radius: 10px;
+            padding: 50px;
+            text-align: center;
+            font-size: 1.2rem;
+            color: #7f8c8d;
+            background-color: #ffffff;
+            transition: background-color 0.3s, border-color 0.3s;
+            margin-bottom: 2rem;
+        }
+
+        #drop-zone.dragover {
+            background-color: #ecf0f1;
+            border-color: #3498db;
+        }
+
+        #results-container {
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+            /* Only show if it has content */
+            display: none;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid #ecf0f1;
+            vertical-align: middle; /* Ensures input fields align nicely */
+        }
+
+        th {
+            background-color: #ecf0f1;
+            color: #7f8c8d;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.9rem;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Style for the accuracy numbers */
+        td:nth-child(3),
+        td:nth-child(4),
+        td:nth-child(5) {
+            font-family: "Courier New", Courier, monospace;
+            font-weight: 600;
+        }
+
+        /* Style for the input field */
+        td input[type="text"] {
+            width: 95%;
+            padding: 6px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 0.95rem;
+        }
+        
+        td input[type="text"]:focus {
+            border-color: #3498db;
+            outline: none;
+            box-shadow: 0 0 3px rgba(52, 152, 219, 0.3);
+        }
+
+        .error {
+            color: #e74c3c;
+            font-style: italic;
+        }
+
+        .not-found {
+            color: #95a5a6;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Model Accuracy Extractor</h1>
+    <p style="text-align: center;">Drop one or more <code>pipeline_summary.json</code> files below.</p>
+
+    <div id="drop-zone">
+        Drag & Drop Files Here
+    </div>
+
+    <div id="results-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>File Name</th>
+                    <th>Model Name</th>
+                    <th>Accuracy (Noise 0.0)</th>
+                    <th>Accuracy (Noise 0.5)</th> <th>Accuracy (Noise 1.0)</th>
+                </tr>
+            </thead>
+            <tbody id="results-tbody">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const resultsContainer = document.getElementById('results-container');
+        const resultsTbody = document.getElementById('results-tbody');
+
+        // Prevent default drag behaviors
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+            document.body.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        // Highlight drop zone when item is dragged over
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+        });
+
+        // Handle dropped files
+        dropZone.addEventListener('drop', handleDrop, false);
+
+        function handleDrop(e) {
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                // Make table visible
+                resultsContainer.style.display = 'block';
+            }
+
+            for (const file of files) {
+                if (file.type === 'application/json' || file.name.endsWith('.json')) {
+                    processFile(file);
+                } else {
+                    // Handle non-JSON files
+                    addErrorRow(file.name, "File is not a JSON.");
+                }
+            }
+        }
+
+        function processFile(file) {
+            const reader = new FileReader();
+
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    
+                    // --- This is the core logic based on your file structure ---
+                    const dpTraining = data.results.pipeline_summary.results.dp_training;
+
+                    const result_0_0 = dpTraining.find(r => r.noise_multiplier === 0.0);
+                    const result_0_5 = dpTraining.find(r => r.noise_multiplier === 0.5); // NEW
+                    const result_1_0 = dpTraining.find(r => r.noise_multiplier === 1.0);
+
+                    // Get accuracies or mark as 'N/A'
+                    const accuracy_0_0 = result_0_0 ? result_0_0.final_test_accuracy.toFixed(6) : '<span class="not-found">N/A</span>';
+                    const accuracy_0_5 = result_0_5 ? result_0_5.final_test_accuracy.toFixed(6) : '<span class="not-found">N/A</span>'; // NEW
+                    const accuracy_1_0 = result_1_0 ? result_1_0.final_test_accuracy.toFixed(6) : '<span class="not-found">N/A</span>';
+                    // -----------------------------------------------------------
+
+                    addResultRow(file.name, accuracy_0_0, accuracy_0_5, accuracy_1_0); // UPDATED
+
+                } catch (err) {
+                    addErrorRow(file.name, "Error parsing JSON or invalid file structure.");
+                    console.error(`Failed to process file ${file.name}:`, err);
+                }
+            };
+
+            reader.onerror = () => {
+                addErrorRow(file.name, "Error reading file.");
+            };
+
+            reader.readAsText(file);
+        }
+
+        function addResultRow(fileName, acc_0, acc_0_5, acc_1) { // UPDATED
+            const row = document.createElement('tr');
+            
+            // UPDATED: Added a new table cell (td) for acc_0_5
+            row.innerHTML = `
+                <td>${fileName}</td>
+                <td><input type="text" placeholder="Enter model name..."></td>
+                <td>${acc_0}</td>
+                <td>${acc_0_5}</td> <td>${acc_1}</td>
+            `;
+            resultsTbody.appendChild(row);
+        }
+
+        function addErrorRow(fileName, errorMsg) {
+            const row = document.createElement('tr');
+            
+            // UPDATED: Changed colspan to "4" to span the new number of columns
+            row.innerHTML = `
+                <td>${fileName}</td>
+                <td colspan="4" class="error">${errorMsg}</td>
+            `;
+            resultsTbody.appendChild(row);
+        }
+
+    </script>
+</body>
+</html>

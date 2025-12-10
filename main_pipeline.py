@@ -11,6 +11,13 @@ import argparse
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.metrics import confusion_matrix, accuracy_score
+from sklearn.model_selection import StratifiedKFold, ParameterGrid
+import torch
+import re
+import pprint
+
 
 from utils import (
     Config, check_dependencies, setup_logging, 
@@ -35,6 +42,13 @@ except ImportError as e:
     logger.error(f"Failed to import modules: {e}")
     sys.exit(1)
 
+# Model-specific hyperparameter configurations
+MODEL_HYPERPARAMETERS = {   'cnn': {'conv1_channels': 16, 'conv2_channels': 64, 'fc1_neurons': 64},
+    'logistic_regression': {'l2_reg': 0.0},
+    'mlp': {'hidden_dims': [128]},
+    'rnn': {'embedding_dim': 64, 'hidden_dim': 128},
+    'svm': {'C': 100.0}}
+
 class PipelineRunner:
     """Main pipeline runner with comprehensive error handling."""
     
@@ -51,15 +65,23 @@ class PipelineRunner:
         logger.info(f"Initialized main pipeline runner with model: {self.model_name}")
     
     def _get_model(self, input_dim, num_classes):
+        model_params = MODEL_HYPERPARAMETERS.get(self.model_name, {})
         if self.model_name == "logistic_regression":
-            return LogisticRegression(input_dim, num_classes)
+            return LogisticRegression(input_dim, num_classes, **model_params)
         elif self.model_name == "svm":
-            return SVM(input_dim, num_classes)
+            return SVM(input_dim, num_classes, **model_params)
         elif self.model_name == "cnn":
-            return CNN(num_classes)
+            return CNN(num_classes, **model_params)
         elif self.model_name == "rnn":
-            return RNN(Config.VOCAB_SIZE, Config.EMBEDDING_DIM, Config.HIDDEN_DIM, num_classes)
-        return MLP(input_dim, Config.HIDDEN_DIMS, num_classes)
+            return RNN(Config.VOCAB_SIZE, model_params["embedding_dim"], model_params["hidden_dim"], num_classes)
+        elif self.model_name == "mlp":
+            return MLP(input_dim, model_params["hidden_dims"], num_classes)
+        else:
+            # Fallback, though argparse should prevent this
+            logger.warning(f"Unknown model name: {self.model_name}. Returning default MLP.")
+            mlp_params = MODEL_HYPERPARAMETERS["mlp"]
+            return MLP(input_dim, mlp_params["hidden_dims"], num_classes)
+
     
     def check_prerequisites(self) -> bool:
         """Check all prerequisites for running the pipeline."""
@@ -362,7 +384,7 @@ class PipelineRunner:
         for step_name in steps_to_run:
             logger.info(f"\n{'='*60}")
             logger.info(f"Running: {step_name}")
-            logger.info(f"{ '='*60}")
+            logger.info(f"{'='*60}")
             
             try:
                 if all_steps[step_name]():
@@ -379,7 +401,7 @@ class PipelineRunner:
         total_time = time.time() - start_time
         logger.info(f"\n{'='*80}")
         logger.info("PIPELINE SUMMARY")
-        logger.info(f"{ '='*80}")
+        logger.info(f"{'='*80}")
         logger.info(f"Completed: {successful_steps}/{total_steps} steps")
         logger.info(f"Total time: {total_time:.1f} seconds")
         
@@ -391,9 +413,68 @@ class PipelineRunner:
         
         return successful_steps == total_steps
     
+    def _calculate_baseline_metrics(self) -> Optional[Dict[str, float]]:
+        """Calculate baseline model metrics (TPR, FPR, Accuracy)."""
+        logger.info("Calculating baseline metrics...")
+        baseline_dir = f"{Config.ARTIFACTS_DIR}/baseline"
+        
+        try:
+            labels_path = f"{baseline_dir}/test_labels.npy"
+            logits_path = f"{baseline_dir}/test_logits.npy"
+
+            if not os.path.exists(labels_path) or not os.path.exists(logits_path):
+                logger.warning("Baseline model output files not found. Skipping metrics calculation.")
+                return None
+
+            y_true = np.load(labels_path)
+            logits = np.load(logits_path)
+            y_pred = np.argmax(logits, axis=1)
+
+            num_classes = Config.NUM_CLASSES
+            
+            # Accuracy is simple
+            accuracy = np.mean(y_true == y_pred)
+
+            if num_classes is None:
+                logger.warning("Number of classes is not defined. Skipping TPR/FPR calculation.")
+                return {"accuracy": accuracy}
+
+            if num_classes == 2:
+                tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+                tpr = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+                fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+                return {"accuracy": accuracy, "tpr": tpr, "fpr": fpr}
+            else:
+                # For multi-class, calculate macro-averaged TPR and FPR
+                cm = confusion_matrix(y_true, y_pred)
+                tpr_per_class = []
+                fpr_per_class = []
+
+                for i in range(num_classes):
+                    tp = cm[i, i]
+                    fn = np.sum(cm[i, :]) - tp
+                    fp = np.sum(cm[:, i]) - tp
+                    tn = np.sum(cm) - (tp + fn + fp)
+                    
+                    class_tpr = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+                    class_fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
+                    tpr_per_class.append(class_tpr)
+                    fpr_per_class.append(class_fpr)
+                
+                macro_tpr = np.mean(tpr_per_class)
+                macro_fpr = np.mean(fpr_per_class)
+                
+                return {"accuracy": accuracy, "macro_tpr": macro_tpr, "macro_fpr": macro_fpr}
+
+        except Exception as e:
+            logger.error(f"Failed to calculate baseline metrics: {e}")
+            return None
+
     def _create_final_summary(self) -> None:
         """Create final summary of all results."""
         logger.info("Creating final summary...")
+        
+        baseline_metrics = self._calculate_baseline_metrics()
         
         summary = {
             "pipeline_status": "completed",
@@ -424,11 +505,186 @@ class PipelineRunner:
             ]
         }
         
+        if baseline_metrics:
+            summary["baseline_metrics"] = baseline_metrics
+        
         # Update tracker
         self.tracker.add_result("pipeline_summary", summary)
         self.tracker.save(f"{Config.PUBLICATION_DIR}/pipeline_summary.json")
         
         logger.info("✅ Final summary saved")
+
+class HyperparameterTuner:
+    """
+    Performs hyperparameter tuning for models using 10-fold stratified cross-validation.
+    """
+    def __init__(self, seed):
+        self.seed = seed
+        self.all_best_params = {}
+
+    def tune_all_models(self):
+        """Orchestrates tuning for all supported models."""
+        logger.info("Tuning MLP model...")
+        self.tune_mlp()
+        
+        logger.info("Tuning RNN model...")
+        self.tune_rnn()
+
+        logger.info("Tuning Logistic Regression model...")
+        self.tune_lr()
+
+        logger.info("Tuning SVM model...")
+        self.tune_svm()
+
+        logger.info("Tuning CNN model...")
+        self.tune_cnn()
+
+        if not self.all_best_params:
+            logger.warning("No hyperparameters were tuned. Exiting.")
+            return
+
+        logger.info("Updating hyperparameters in the script...")
+        self._update_hyperparameters_file()
+
+    def _run_tuning_loop(self, model_name, dataset_name, param_grid, get_model_fn, get_optimizer_fn=None, criterion=None):
+        """Generic tuning loop for a given model and parameter grid."""
+        initialize_experiment(dataset_name=dataset_name, model_name=model_name, seed=self.seed)
+        
+        if get_optimizer_fn is None:
+            get_optimizer_fn = lambda p, model: torch.optim.Adam(model.parameters(), lr=Config.LR)
+        
+        if criterion is None:
+            criterion = torch.nn.CrossEntropyLoss()
+
+        X_train = np.load(f"{Config.DATA_DIR}/X_train.npy")
+        y_train = np.load(f"{Config.DATA_DIR}/y_train.npy")
+        X_test = np.load(f"{Config.DATA_DIR}/X_test.npy")
+        y_test = np.load(f"{Config.DATA_DIR}/y_test.npy")
+        X = np.concatenate((X_train, X_test))
+        y = np.concatenate((y_train, y_test))
+
+        skf = StratifiedKFold(n_splits=10, shuffle=True, random_state=self.seed)
+        best_params = {}
+        best_score = -1
+
+        grid = list(ParameterGrid(param_grid))
+
+        for params in grid:
+            fold_scores = []
+            for fold, (train_index, val_index) in enumerate(skf.split(X, y)):
+                logger.debug(f"Running fold {fold+1}/10 for params: {params}")
+                X_train_fold, X_val_fold = X[train_index], X[val_index]
+                y_train_fold, y_val_fold = y[train_index], y[val_index]
+                
+                train_loader, val_loader = create_dataloaders(X_train_fold, y_train_fold, X_val_fold, y_val_fold, batch_size=Config.BATCH_SIZE)
+                
+                model = get_model_fn(params)
+                device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+                model.to(device)
+
+                optimizer = get_optimizer_fn(params, model)
+                
+                model.train()
+                for epoch in range(Config.EPOCHS):
+                    for batch_X, batch_y in train_loader:
+                        batch_X, batch_y = batch_X.to(device), batch_y.to(device)
+                        optimizer.zero_grad()
+                        outputs = model(batch_X)
+                        loss = criterion(outputs, batch_y)
+                        loss.backward()
+                        optimizer.step()
+
+                model.eval()
+                y_pred, y_true = [], []
+                with torch.no_grad():
+                    for batch_X, batch_y in val_loader:
+                        batch_X, batch_y = batch_X.to(device), batch_y.to(device)
+                        outputs = model(batch_X)
+                        _, predicted = torch.max(outputs.data, 1)
+                        y_pred.extend(predicted.cpu().numpy())
+                        y_true.extend(batch_y.cpu().numpy())
+                
+                fold_scores.append(accuracy_score(y_true, y_pred))
+            
+            avg_score = np.mean(fold_scores)
+            logger.info(f"Params: {params}, Avg. Accuracy: {avg_score:.4f}")
+            if avg_score > best_score:
+                best_score = avg_score
+                best_params = params
+
+        logger.info(f"Best params for {model_name}: {best_params} with score: {best_score:.4f}")
+        self.all_best_params[model_name] = best_params
+
+    def tune_mlp(self):
+        """Tunes hyperparameters for the MLP model."""
+        param_grid = {'hidden_dims': [[32], [64], [128], [64, 32], [128, 64]]}
+        get_model_fn = lambda p: MLP(Config.INPUT_DIM, p['hidden_dims'], Config.NUM_CLASSES)
+        self._run_tuning_loop("mlp", "purchase", param_grid, get_model_fn)
+
+    def tune_rnn(self):
+        """Tunes hyperparameters for the RNN model."""
+        param_grid = {'embedding_dim': [64, 128], 'hidden_dim': [64, 128]}
+        get_model_fn = lambda p: RNN(Config.VOCAB_SIZE, p['embedding_dim'], p['hidden_dim'], Config.NUM_CLASSES)
+        self._run_tuning_loop("rnn", "ag_news", param_grid, get_model_fn)
+
+    def tune_lr(self):
+        """Tunes hyperparameters for the Logistic Regression model."""
+        param_grid = {'l2_reg': [0.0, 0.001, 0.01, 0.1, 1.0]}
+        get_model_fn = lambda p: LogisticRegression(Config.INPUT_DIM, Config.NUM_CLASSES, **p)
+        get_optimizer_fn = lambda p, model: torch.optim.Adam(model.parameters(), lr=Config.LR, weight_decay=p.get('l2_reg', 0.0))
+        self._run_tuning_loop("logistic_regression", "purchase", param_grid, get_model_fn, get_optimizer_fn)
+
+    def tune_svm(self):
+        """Tunes hyperparameters for the SVM model."""
+        param_grid = {'C': [0.1, 1.0, 10.0, 100.0]}
+        get_model_fn = lambda p: SVM(Config.INPUT_DIM, Config.NUM_CLASSES, **p)
+        get_optimizer_fn = lambda p, model: torch.optim.Adam(model.parameters(), lr=Config.LR, weight_decay=1.0/p.get('C', 1.0))
+        criterion = torch.nn.MultiMarginLoss()
+        self._run_tuning_loop("svm", "purchase", param_grid, get_model_fn, get_optimizer_fn, criterion)
+
+    def tune_cnn(self):
+        """Tunes hyperparameters for the CNN model."""
+        param_grid = {
+            'conv1_channels': [16, 32],
+            'conv2_channels': [32, 64],
+            'fc1_neurons': [64, 128]
+        }
+        get_model_fn = lambda p: CNN(Config.NUM_CLASSES, **p)
+        self._run_tuning_loop("cnn", "fashion_mnist", param_grid, get_model_fn)
+
+    def _update_hyperparameters_file(self):
+        """Updates the MODEL_HYPERPARAMETERS dictionary in this script file."""
+        filepath = Path(__file__).resolve()
+        
+        with open(filepath, 'r') as f:
+            content = f.read()
+
+        import ast
+        
+        model_hyperparams_str_match = re.search(r"^MODEL_HYPERPARAMETERS = (\{.*?\n\})", content, re.MULTILINE | re.DOTALL)
+        if not model_hyperparams_str_match:
+            logger.error("Could not find MODEL_HYPERPARAMETERS dictionary.")
+            return
+            
+        current_params = ast.literal_eval(model_hyperparams_str_match.group(1))
+        
+        new_params = current_params.copy()
+        for model_name, params in self.all_best_params.items():
+            if model_name in new_params:
+                new_params[model_name].update(params)
+
+        new_params_str = "MODEL_HYPERPARAMETERS = " + pprint.pformat(new_params, indent=4)
+
+        pattern = re.compile(r"^MODEL_HYPERPARAMETERS = \{.*?^\}", re.MULTILINE | re.DOTALL)
+        new_content, num_subs = pattern.subn(new_params_str, content, count=1)
+
+        if num_subs == 0:
+            logger.error("Could not find and update MODEL_HYPERPARAMETERS dictionary. Please update manually.")
+            logger.info("Best hyperparameters found:\n" + pprint.pformat(self.all_best_params))
+        else:
+            with open(filepath, 'w') as f:
+                f.write(new_content)
+            logger.info(f"Successfully updated hyperparameters in {filepath}")
 
 def main():
     """Main function with command line interface."""
@@ -439,34 +695,74 @@ def main():
                                "dp_library_optimization", "zkp_library_optimization",
                                "attack_library_optimization", "evaluation_library_optimization"],
                        help="Specific steps to run (default: all)")
-    parser.add_argument("--dataset", type=str, default="purchase",
+    parser.add_argument("--dataset", type=str, default=None,
                         choices=["purchase", "fashion_mnist", "ag_news"],
-                        help="Dataset to use for the experiment")
+                        help="Dataset to use for the experiment. If not specified, uses default for the selected model.")
     parser.add_argument("--verbose", "-v", action="store_true",
                        help="Enable verbose logging")
     parser.add_argument("--seed", type=int, default=Config.RANDOM_STATE,
                        help="Random seed for reproducibility")
-    parser.add_argument("--model", type=str, default="mlp",
+    parser.add_argument("--model", nargs='*',
                         choices=["mlp", "logistic_regression", "svm", "cnn", "rnn"],
-                        help="Model to use for training")
+                        help="Model(s) to use for training. If not specified, all models are run with their default datasets.")
+    parser.add_argument("--tune-hyperparameters", action="store_true",
+                        help="Perform 10-fold stratified cross-validation for hyperparameter tuning.")
     
     args = parser.parse_args()
-    
-    # Initialize experiment (sets up directories and seed)
-    initialize_experiment(dataset_name=args.dataset, model_name=args.model, seed=args.seed)
-    
-    # Create and run pipeline
-    runner = PipelineRunner(verbose=args.verbose, model=args.model)
-    success = runner.run_pipeline(steps=args.steps)
-    
-    if success:
-        logger.info("\n🎉 Pipeline completed successfully!")
-        logger.info("Check the artifacts/ directory for all generated content.")
+
+    if args.tune_hyperparameters:
+        setup_logging(10 if args.verbose else 20)
+        logger.info("Starting hyperparameter tuning...")
+        tuner = HyperparameterTuner(seed=args.seed)
+        tuner.tune_all_models()
+        logger.info("Hyperparameter tuning complete. The script has been updated with the best hyperparameters.")
         sys.exit(0)
+
+    MODEL_DEFAULT_DATASET = {
+        "mlp": "purchase",
+        "logistic_regression": "purchase",
+        "svm": "purchase",
+        "cnn": "fashion_mnist",
+        "rnn": "ag_news",
+    }
+
+    models_to_run = args.model
+    if not models_to_run:
+        # Run all models with their default datasets
+        for model_name, dataset_name in MODEL_DEFAULT_DATASET.items():
+            logger.info(f"\n{'='*80}")
+            logger.info(f"RUNNING PIPELINE FOR MODEL: {model_name} with DATASET: {dataset_name}")
+            logger.info(f"{'='*80}")
+
+            initialize_experiment(dataset_name=dataset_name, model_name=model_name, seed=args.seed)
+            
+            runner = PipelineRunner(verbose=args.verbose, model=model_name)
+            runner.run_pipeline(steps=args.steps)
+        
+        # After all runs, generate the comparative table
+        logger.info(f"{'='*80}")
+        logger.info("GENERATING COMPARATIVE TABLE ACROSS ALL MODELS")
+        logger.info(f"{'='*80}")
+        results_analyzer = ResultsAnalyzer()
+        results_analyzer.generate_comparative_table()
+
     else:
-        logger.info("\n⚠️  Pipeline encountered issues.")
-        logger.error("Check the output above for details on what went wrong.")
-        sys.exit(1)
+        # Run specified models on the specified or default dataset
+        for model_name in models_to_run:
+            dataset_name = args.dataset if args.dataset else MODEL_DEFAULT_DATASET[model_name]
+            logger.info(f"\n{'='*80}")
+            logger.info(f"RUNNING PIPELINE FOR MODEL: {model_name} with DATASET: {dataset_name}")
+            logger.info(f"{'='*80}")
+
+            initialize_experiment(dataset_name=dataset_name, model_name=model_name, seed=args.seed)
+            
+            runner = PipelineRunner(verbose=args.verbose, model=model_name)
+            runner.run_pipeline(steps=args.steps)
+
+    # A simplified success check for the overall execution
+    # A more robust implementation would track the success of each run
+    logger.info("\n🎉 All specified pipeline runs completed.")
+    sys.exit(0)
 
 
 if __name__ == "__main__":

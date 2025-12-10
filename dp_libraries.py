@@ -60,9 +60,9 @@ class DPLibraryManager:
             import tensorflow_privacy
             libraries['tensorflow_privacy'] = True
             logger.info("✅ TensorFlow Privacy available")
-        except ImportError:
+        except Exception as e:
             libraries['tensorflow_privacy'] = False
-            logger.info("ℹ️ TensorFlow Privacy not available (optional)")
+            logger.warning(f"ℹ️ TensorFlow Privacy not available (optional): {e}")
         
         return libraries
     

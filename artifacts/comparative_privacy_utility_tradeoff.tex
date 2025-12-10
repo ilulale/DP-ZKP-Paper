@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Comparative Privacy-Utility Trade-off (Across 5 Models)}
+\label{tab:comparative_results}
+\begin{tabular}{llrllll}
+\toprule
+Model Type & Data Type & Model Parameters & Baseline Acc. & DP (σ=1.0) Acc. & Baseline MIA (AUC) & DP (σ=1.0) MIA (AUC) \\
+\midrule
+CNN & Unknown & 206922 & 0.9062 & 0.4639 & 0.4927 & 0.5000 \\
+MLP & Unknown & 484836 & 0.7208 & 0.0085 & 0.3962 & 0.5010 \\
+REGRESSION & Unknown & 60100 & 0.6314 & 0.0267 & 0.5893 & 0.4993 \\
+RNN & Unknown & 1118276 & 0.8899 & 0.2445 & 0.4997 & 0.4984 \\
+SVM & Unknown & 60100 & 0.6366 & 0.0178 & 0.5281 & 0.5012 \\
+\bottomrule
+\end{tabular}
+\end{table}

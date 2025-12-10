@@ -25,6 +25,7 @@ class ZKPProtocol:
         self.tracker = ExperimentTracker("zkp_protocol")
         
         logger.info(f"Initialized ZKP protocol with noise range: {noise_range}")
+
     
     def generate_witness_data(
         self, 

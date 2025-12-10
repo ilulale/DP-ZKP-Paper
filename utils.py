@@ -40,12 +40,12 @@ class Config:
     VAL_SIZE = 0.1
     TEST_SIZE = 0.2
     HIDDEN_DIMS = [512, 256, 128]
-    EPOCHS = 30
+    EPOCHS = 50
     BATCH_SIZE = 256
-    LR = 0.01
+    LR = 0.1
     MOMENTUM = 0.9
-    NOISE_MULTIPLIERS = [0.5, 1.0, 2.0]
-    MAX_GRAD_NORM = 1.0
+    NOISE_MULTIPLIERS = [0.0, 0.5, 1.0, 2.0]
+    MAX_GRAD_NORM = 2.0
     DELTA = 1e-5
     NUM_SHADOWS = 4
     SHADOW_EPOCHS = 30
@@ -200,38 +200,41 @@ class MLP(nn.Module):
 
 class LogisticRegression(nn.Module):
     """Logistic Regression model."""
-    def __init__(self, input_dim: int, num_classes: int):
+    def __init__(self, input_dim: int, num_classes: int, l2_reg: float = 0.0):
         super().__init__()
         self.linear = nn.Linear(input_dim, num_classes)
+        # l2_reg is not used here, but in the optimizer's weight_decay
+        self.l2_reg = l2_reg
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.linear(x)
 
 class SVM(nn.Module):
     """Linear SVM model implemented in PyTorch."""
-    def __init__(self, input_dim: int, num_classes: int):
+    def __init__(self, input_dim: int, num_classes: int, C: float = 1.0):
         super().__init__()
         self.linear = nn.Linear(input_dim, num_classes)
+        self.C = C # For optimizer: weight_decay is often related to 1/C
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.linear(x)
 
 class CNN(nn.Module):
     """Simple CNN for image datasets like Fashion-MNIST."""
-    def __init__(self, num_classes: int):
+    def __init__(self, num_classes: int, conv1_channels: int = 16, conv2_channels: int = 32, fc1_neurons: int = 128):
         super().__init__()
         self.conv_stack = nn.Sequential(
-            nn.Conv2d(1, 16, kernel_size=3, stride=1, padding=1),
+            nn.Conv2d(1, conv1_channels, kernel_size=3, stride=1, padding=1),
             nn.ReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
-            nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1),
+            nn.Conv2d(conv1_channels, conv2_channels, kernel_size=3, stride=1, padding=1),
             nn.ReLU(),
             nn.MaxPool2d(kernel_size=2, stride=2),
         )
         self.fc_stack = nn.Sequential(
-            nn.Linear(32 * 7 * 7, 128),
+            nn.Linear(conv2_channels * 7 * 7, fc1_neurons),
             nn.ReLU(),
-            nn.Linear(128, num_classes),
+            nn.Linear(fc1_neurons, num_classes),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

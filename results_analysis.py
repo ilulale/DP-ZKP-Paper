@@ -410,6 +410,85 @@ Differential privacy training incurs minimal computational overhead compared to 
         
         return summary
 
+    def generate_comparative_table(self) -> None:
+        """Generates a comparative table across all models and datasets."""
+        logger.info("Generating comparative privacy-utility trade-off table...")
+
+        MODEL_DATA_TYPE_MAP = {
+            "purchase": "Tabular",
+            "fashion_mnist": "Image",
+            "ag_news": "Text",
+        }
+
+        table_data = []
+        experiment_dirs = glob.glob("experiment_runs/*")
+
+        for experiment_dir in experiment_dirs:
+            try:
+                # Extract model and dataset from dir name
+                dir_name = os.path.basename(experiment_dir)
+                parts = dir_name.split('_')
+                model_name = parts[-1]
+                dataset_name = "_".join(parts[1:-1])
+
+                # Load results
+                dp_summary_path = os.path.join(experiment_dir, "dp_training_summary.json")
+                attack_summary_path = os.path.join(experiment_dir, "attack_evaluation_results.json")
+
+                if not os.path.exists(dp_summary_path) or not os.path.exists(attack_summary_path):
+                    continue
+
+                dp_summary = load_json(dp_summary_path)
+                attack_summary = load_json(attack_summary_path)
+
+                # Find baseline and DP (sigma=1.0) results
+                baseline_attack_results = next((r for r in attack_summary if r['model_name'] == 'baseline'), None)
+                dp_1_0_attack_results = next((r for r in attack_summary if r['model_name'] == 'dp_sigma_1.0'), None)
+                
+                baseline_training_results = next((r for r in dp_summary['results'] if r['noise_multiplier'] == 0.0), None)
+                dp_1_0_training_results = next((r for r in dp_summary['results'] if r['noise_multiplier'] == 1.0), None)
+
+                if not baseline_attack_results or not dp_1_0_attack_results or not baseline_training_results or not dp_1_0_training_results:
+                    continue
+
+                table_data.append({
+                    "Model Type": model_name.upper(),
+                    "Data Type": MODEL_DATA_TYPE_MAP.get(dataset_name, "Unknown"),
+                    "Model Parameters": baseline_training_results.get("model_parameters", "N/A"),
+                    "Baseline Acc.": f"{baseline_training_results['final_test_accuracy']:.4f}",
+                    "DP (σ=1.0) Acc.": f"{dp_1_0_training_results['final_test_accuracy']:.4f}",
+                    "Baseline MIA (AUC)": f"{baseline_attack_results['auc']:.4f}",
+                    "DP (σ=1.0) MIA (AUC)": f"{dp_1_0_attack_results['auc']:.4f}",
+                })
+
+            except Exception as e:
+                logger.warning(f"Could not process experiment {experiment_dir}: {e}")
+
+        if not table_data:
+            logger.warning("No data found to generate comparative table.")
+            return
+
+        df = pd.DataFrame(table_data)
+        df = df.sort_values(by=["Data Type", "Model Type"])
+
+        # Save as CSV
+        df.to_csv(f"{Config.ARTIFACTS_DIR}/comparative_privacy_utility_tradeoff.csv", index=False)
+
+        # Save as LaTeX
+        latex_table = df.to_latex(
+            index=False,
+            escape=False,
+            caption="Comparative Privacy-Utility Trade-off (Across 5 Models)",
+            label="tab:comparative_results"
+        )
+        with open(f"{Config.ARTIFACTS_DIR}/comparative_privacy_utility_tradeoff.tex", "w", encoding="utf-8") as f:
+            f.write(latex_table)
+
+        logger.info("\n" + "="*100)
+        logger.info("COMPARATIVE PRIVACY-UTILITY TRADE-OFF")
+        logger.info("="*100)
+        logger.info(df.to_string(index=False))
+
 def main():
     """Main function for standalone execution."""
     analyzer = ResultsAnalyzer()

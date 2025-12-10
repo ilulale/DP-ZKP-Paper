@@ -178,6 +178,9 @@ class DPTrainer:
                     f"ε: {epsilon_str} | Time: {epoch_time:.1f}s"
                 )
             
+            # Get model parameters
+            num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+
             # Final evaluation
             final_epsilon = None
             if using_opacus and self.privacy_engine:
@@ -189,7 +192,10 @@ class DPTrainer:
                 final_epsilon = self.privacy_engine.get_epsilon()
             
             # Save model and outputs
-            output_dir = f"{Config.ARTIFACTS_DIR}/dp_sigma_{self.noise_multiplier}"
+            if self.noise_multiplier == 0.0:
+                output_dir = f"{Config.ARTIFACTS_DIR}/baseline"
+            else:
+                output_dir = f"{Config.ARTIFACTS_DIR}/dp_sigma_{self.noise_multiplier}"
             os.makedirs(output_dir, exist_ok=True)
             
             torch.save(model.state_dict(), f"{output_dir}/model.pt")
@@ -208,6 +214,7 @@ class DPTrainer:
             save_model_outputs(model, test_ds, f"{output_dir}/test", self.device)
             
             results = {
+                "model_parameters": num_params,
                 "noise_multiplier": self.noise_multiplier,
                 "epsilon": float(final_epsilon) if final_epsilon is not None else None,
                 "delta": Config.DELTA,
